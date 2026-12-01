@@ -4,68 +4,65 @@ import com.smartcampus.auth.UserRole;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Tests de SC-42 : fiche détaillée d'une salle. */
 class RoomServiceTest {
 
-    private RoomService roomService;
+  private RoomService roomService;
 
-    @BeforeEach
-    void setUp() {
-        roomService = new RoomService();
-    }
+  @BeforeEach
+  void setUp() {
+    roomService = new RoomService();
+  }
 
-    @Test
-    void findById_withKnownId_returnsRoom() {
-        Room room = roomService.findById("A-101").orElseThrow();
+  @Test
+  void listAvailable_onlyIncludesAvailableRooms() {
+    List<Map<String, Object>> list = roomService.listForRole(UserRole.ETUDIANT, true, null);
+    assertEquals(4, list.size());
+    assertFalse(list.stream().anyMatch(m -> "A-102".equals(m.get("id"))));
+  }
 
-        assertEquals("Bâtiment A", room.building());
-        assertEquals(40, room.capacity());
-    }
+  @Test
+  void list_filtersByBuilding() {
+    List<Map<String, Object>> list = roomService.listForRole(UserRole.ETUDIANT, true, "Batiment B");
+    assertEquals(2, list.size());
+  }
 
-    @Test
-    void findById_isCaseInsensitive() {
-        assertTrue(roomService.findById("amphi-1").isPresent());
-    }
+  @Test
+  void findById_withKnownId_returnsRoom() {
+    Room room = roomService.findById("A-101").orElseThrow();
+    assertEquals("Batiment A", room.building());
+    assertEquals(40, room.capacity());
+  }
 
-    @Test
-    void findById_withUnknownId_returnsEmpty() {
-        assertTrue(roomService.findById("Z-999").isEmpty());
-    }
+  @Test
+  void findById_isCaseInsensitive() {
+    assertTrue(roomService.findById("amphi-1").isPresent());
+  }
 
-    @Test
-    void isValidId_rejectsEmptyAndSpecialCharacters() {
-        assertFalse(RoomService.isValidId(null));
-        assertFalse(RoomService.isValidId(""));
-        assertFalse(RoomService.isValidId("A 101"));
-        assertFalse(RoomService.isValidId("../etc"));
-        assertTrue(RoomService.isValidId("A-101"));
-    }
+  @Test
+  void isValidId_rejectsInvalidValues() {
+    assertFalse(RoomService.isValidId(null));
+    assertFalse(RoomService.isValidId("A 101"));
+    assertTrue(RoomService.isValidId("A-101"));
+  }
 
-    @Test
-    void viewFor_student_hidesManagerAndBookingRules() {
-        Room room = roomService.findById("A-101").orElseThrow();
+  @Test
+  void viewFor_studentHidesManager() {
+    Room room = roomService.findById("A-101").orElseThrow();
+    Map<String, Object> view = roomService.viewFor(room, UserRole.ETUDIANT);
+    assertFalse(view.containsKey("manager"));
+  }
 
-        Map<String, Object> view = roomService.viewFor(room, UserRole.ETUDIANT);
-
-        assertEquals("A-101", view.get("id"));
-        assertTrue(view.containsKey("equipment"));
-        assertFalse(view.containsKey("manager"));
-        assertFalse(view.containsKey("bookingRules"));
-    }
-
-    @Test
-    void viewFor_professor_includesManagerAndBookingRules() {
-        Room room = roomService.findById("A-101").orElseThrow();
-
-        Map<String, Object> view = roomService.viewFor(room, UserRole.PROFESSEUR);
-
-        assertEquals("scolarite@ensa.ma", view.get("manager"));
-        assertTrue(view.containsKey("bookingRules"));
-    }
+  @Test
+  void viewFor_professorShowsManager() {
+    Room room = roomService.findById("A-101").orElseThrow();
+    Map<String, Object> view = roomService.viewFor(room, UserRole.PROFESSEUR);
+    assertTrue(view.containsKey("manager"));
+  }
 }

@@ -10,11 +10,13 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.Map;
 
-/** SC-42 : fiche détaillée d'une salle (étudiants, professeurs, personnel, admin). */
+/** SC-40 liste + SC-42 fiche salle. */
 @RestController
 @RequestMapping("/api/rooms")
 public class RoomController {
@@ -28,6 +30,22 @@ public class RoomController {
     this.roomService = roomService;
     this.jwtTokenService = jwtTokenService;
     this.roleAccessService = roleAccessService;
+  }
+
+  @GetMapping
+  public ResponseEntity<?> listRooms(
+      @RequestHeader(value = "Authorization", required = false) String authHeader,
+      @RequestParam(value = "availableOnly", defaultValue = "true") boolean availableOnly,
+      @RequestParam(value = "building", required = false) String building) {
+    JwtTokenService.JwtClaims claims = parseBearer(authHeader);
+    if (claims == null) {
+      return error(HttpStatus.UNAUTHORIZED, "Connectez-vous pour consulter les salles.");
+    }
+    if (!roleAccessService.canAccess(claims.role(), "student")) {
+      return error(HttpStatus.FORBIDDEN, "Acces refuse pour ce role.");
+    }
+    List<Map<String, Object>> rooms = roomService.listForRole(claims.role(), availableOnly, building);
+    return ResponseEntity.ok(Map.of("rooms", rooms, "count", rooms.size()));
   }
 
   @GetMapping("/{id}")
