@@ -2,10 +2,12 @@ package com.smartcampus.web;
 
 import com.smartcampus.auth.JwtTokenService;
 import com.smartcampus.auth.RoleAccessService;
+import com.smartcampus.room.Room;
 import com.smartcampus.room.RoomService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -14,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 import java.util.Map;
 
+/** SC-40 liste + SC-42 fiche salle. */
 @RestController
 @RequestMapping("/api/rooms")
 public class RoomController {
@@ -36,15 +39,38 @@ public class RoomController {
       @RequestParam(value = "building", required = false) String building) {
     JwtTokenService.JwtClaims claims = parseBearer(authHeader);
     if (claims == null) {
-      return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-          .body(Map.of("message", "Connectez-vous pour consulter les salles."));
+      return error(HttpStatus.UNAUTHORIZED, "Connectez-vous pour consulter les salles.");
     }
     if (!roleAccessService.canAccess(claims.role(), "student")) {
-      return ResponseEntity.status(HttpStatus.FORBIDDEN)
-          .body(Map.of("message", "Acces refuse pour ce role."));
+      return error(HttpStatus.FORBIDDEN, "Acces refuse pour ce role.");
     }
     List<Map<String, Object>> rooms = roomService.listForRole(claims.role(), availableOnly, building);
     return ResponseEntity.ok(Map.of("rooms", rooms, "count", rooms.size()));
+  }
+
+  @GetMapping("/{id}")
+  public ResponseEntity<?> getRoom(
+      @PathVariable("id") String id,
+      @RequestHeader(value = "Authorization", required = false) String authHeader) {
+    JwtTokenService.JwtClaims claims = parseBearer(authHeader);
+    if (claims == null) {
+      return error(HttpStatus.UNAUTHORIZED, "Connectez-vous pour consulter la fiche d'une salle.");
+    }
+    if (!roleAccessService.canAccess(claims.role(), "student")) {
+      return error(HttpStatus.FORBIDDEN, "Acces refuse pour ce role.");
+    }
+    if (!RoomService.isValidId(id)) {
+      return error(HttpStatus.BAD_REQUEST, "Identifiant de salle invalide.");
+    }
+    Room room = roomService.findById(id).orElse(null);
+    if (room == null) {
+      return error(HttpStatus.NOT_FOUND, "Salle introuvable.");
+    }
+    return ResponseEntity.ok(roomService.viewFor(room, claims.role()));
+  }
+
+  private static ResponseEntity<Map<String, String>> error(HttpStatus status, String message) {
+    return ResponseEntity.status(status).body(Map.of("message", message));
   }
 
   private JwtTokenService.JwtClaims parseBearer(String authHeader) {

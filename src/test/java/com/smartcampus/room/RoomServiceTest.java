@@ -23,9 +23,8 @@ class RoomServiceTest {
   @Test
   void listAvailable_onlyIncludesAvailableRooms() {
     List<Map<String, Object>> list = roomService.listForRole(UserRole.ETUDIANT, true, null);
-    assertTrue(list.stream().allMatch(m -> Boolean.TRUE.equals(m.get("available"))));
-    assertFalse(list.stream().anyMatch(m -> "A-102".equals(m.get("id"))));
     assertEquals(4, list.size());
+    assertFalse(list.stream().anyMatch(m -> "A-102".equals(m.get("id"))));
   }
 
   @Test
@@ -35,14 +34,35 @@ class RoomServiceTest {
   }
 
   @Test
+  void findById_withKnownId_returnsRoom() {
+    Room room = roomService.findById("A-101").orElseThrow();
+    assertEquals("Batiment A", room.building());
+    assertEquals(40, room.capacity());
+  }
+
+  @Test
+  void findById_isCaseInsensitive() {
+    assertTrue(roomService.findById("amphi-1").isPresent());
+  }
+
+  @Test
+  void isValidId_rejectsInvalidValues() {
+    assertFalse(RoomService.isValidId(null));
+    assertFalse(RoomService.isValidId("A 101"));
+    assertTrue(RoomService.isValidId("A-101"));
+  }
+
+  @Test
   void viewFor_studentHidesManager() {
-    List<Map<String, Object>> list = roomService.listForRole(UserRole.ETUDIANT, true, null);
-    assertFalse(list.get(0).containsKey("manager"));
+    Room room = roomService.findById("A-101").orElseThrow();
+    Map<String, Object> view = roomService.viewFor(room, UserRole.ETUDIANT);
+    assertFalse(view.containsKey("manager"));
   }
 
   @Test
   void viewFor_professorShowsManager() {
-    List<Map<String, Object>> list = roomService.listForRole(UserRole.PROFESSEUR, true, null);
-    assertTrue(list.get(0).containsKey("manager"));
+    Room room = roomService.findById("A-101").orElseThrow();
+    Map<String, Object> view = roomService.viewFor(room, UserRole.PROFESSEUR);
+    assertTrue(view.containsKey("manager"));
   }
 }

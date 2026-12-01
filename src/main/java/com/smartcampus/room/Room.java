@@ -2,6 +2,7 @@ package com.smartcampus.room;
 
 import java.util.List;
 
+/** Salle du campus (ROOM epic). */
 public record Room(
     String id,
     String name,
