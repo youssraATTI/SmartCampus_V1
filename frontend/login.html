@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html>
+<head><title>Login</title></head>
+<body>
+    <h2>Connexion</h2>
+    <form id='loginForm'>
+        <input type='email' id='email' placeholder='Email' required>
+        <input type='password' id='password' placeholder='Mot de passe' required>
+        <button type='submit'>Se connecter</button>
+    </form>
+    <p id='errorMessage' style='color: red;'></p>
+    <script src='auth.js'></script>
+    <script>
+        document.getElementById('loginForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            const errorMsg = document.getElementById('errorMessage');
+            try {
+                const response = await fetch('http://localhost:8080/api/auth/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, password })
+                });
+                if (response.ok) {
+                    const data = await response.json();
+                    localStorage.setItem('token', data.token);
+                    localStorage.setItem('role', data.role);
+                    window.location.href = '/dashboard';
+                } else if (response.status === 429) {
+                    errorMsg.textContent = 'Compte bloqué. Trop de tentatives échouées.';
+                } else {
+                    errorMsg.textContent = 'Email ou mot de passe incorrect.';
+                }
+            } catch (err) {
+                errorMsg.textContent = 'Erreur de connexion au serveur.';
+            }
+        });
+    </script>
+</body>
+</html>
