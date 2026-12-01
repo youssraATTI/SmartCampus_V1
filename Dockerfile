@@ -1,3 +1,7 @@
+FROM eclipse-temurin:17-jre 
+WORKDIR /app 
+COPY target/smartcampus-ci-1.0-SNAPSHOT.jar app.jar 
+ENTRYPOINT ["java", "-jar", "app.jar"] 
 # TP4 SmartCampus — image du JAR produit par Maven/Jenkins
 FROM eclipse-temurin:17-jre-alpine
 
