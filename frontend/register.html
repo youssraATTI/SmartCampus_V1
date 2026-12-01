@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html>
+<head><title>Inscription</title></head>
+<body>
+    <h2>Inscription</h2>
+    <form id='registerForm'>
+        <input type='email' id='regEmail' placeholder='Email' required>
+        <input type='password' id='regPassword' placeholder='Mot de passe' required>
+        <button type='submit'>S'inscrire</button>
+    </form>
+    <p id='regError' style='color: red;'></p>
+    <script>
+        document.getElementById('registerForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('regEmail').value;
+            const password = document.getElementById('regPassword').value;
+            const errorMsg = document.getElementById('regError');
+            try {
+                const response = await fetch('http://localhost:8080/api/auth/register', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, password })
+                });
+                if (response.ok) {
+                    alert('Compte créé avec succès !');
+                    window.location.href = '/login';
+                } else if (response.status === 400) {
+                    errorMsg.textContent = 'Un compte existe déjà avec cet email.';
+                } else {
+                    errorMsg.textContent = 'Erreur lors de l\'inscription.';
+                }
+            } catch (err) {
+                errorMsg.textContent = 'Erreur de connexion au serveur.';
+            }
+        });
+    </script>
+</body>
+</html>
