@@ -1,41 +1,49 @@
 <!DOCTYPE html>
-<html>
-<head><title>Login</title></head>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Connexion - SmartCampus</title>
+  <link rel="stylesheet" href="assets/css/app.css" />
+</head>
 <body>
-    <h2>Connexion</h2>
-    <form id='loginForm'>
-        <input type='email' id='email' placeholder='Email' required>
-        <input type='password' id='password' placeholder='Mot de passe' required>
-        <button type='submit'>Se connecter</button>
-    </form>
-    <p id='errorMessage' style='color: red;'></p>
-    <script src='auth.js'></script>
-    <script>
-        document.getElementById('loginForm').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const email = document.getElementById('email').value;
-            const password = document.getElementById('password').value;
-            const errorMsg = document.getElementById('errorMessage');
-            try {
-                const response = await fetch('http://localhost:8080/api/auth/login', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email, password })
-                });
-                if (response.ok) {
-                    const data = await response.json();
-                    localStorage.setItem('token', data.token);
-                    localStorage.setItem('role', data.role);
-                    window.location.href = '/dashboard';
-                } else if (response.status === 429) {
-                    errorMsg.textContent = 'Compte bloqué. Trop de tentatives échouées.';
-                } else {
-                    errorMsg.textContent = 'Email ou mot de passe incorrect.';
-                }
-            } catch (err) {
-                errorMsg.textContent = 'Erreur de connexion au serveur.';
-            }
-        });
-    </script>
+  <div class="layout">
+    <div class="auth-card card">
+      <h1>SmartCampus</h1>
+      <p class="muted">Connectez-vous avec votre e-mail @ensa.ma</p>
+      <div id="alert" class="alert alert-error" hidden></div>
+      <form id="loginForm">
+        <label for="email">E-mail</label>
+        <input id="email" type="email" required placeholder="vous@ensa.ma" />
+        <label for="password">Mot de passe</label>
+        <input id="password" type="password" required />
+        <button class="btn btn-primary" type="submit">Se connecter</button>
+      </form>
+      <p class="footer-links">
+        <a href="register.html">Creer un compte</a> &middot;
+        <a href="forgot-password.html">Mot de passe oublie</a>
+      </p>
+    </div>
+  </div>
+  <script src="assets/js/api.js"></script>
+  <script>
+    document.getElementById("loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const alertEl = document.getElementById("alert");
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+      const r = await apiPost("/api/auth/login", { email, password }, false);
+      if (r.ok && r.data.token) {
+        setSession(r.data.token, r.data.role);
+        location.href = "dashboard.html";
+        return;
+      }
+      if (r.status === 429) {
+        showAlert(alertEl, "Compte bloque : trop de tentatives.", "error");
+      } else {
+        showAlert(alertEl, (r.data && r.data.message) || "E-mail ou mot de passe incorrect.", "error");
+      }
+    });
+  </script>
 </body>
 </html>
