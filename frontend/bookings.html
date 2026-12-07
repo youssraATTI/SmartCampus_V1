@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Reservations - SmartCampus</title>
+  <link rel="stylesheet" href="assets/css/app.css?v=7" />
+</head>
+<body class="app-body">
+  <div id="root"></div>
+  <script src="assets/js/api.js?v=7"></script>
+  <script>
+    mountApp("bookings", "Reservations", "Planifier un creneau ou traiter les demandes en attente", (main) => {
+      const role = getRole();
+      const prefill = new URLSearchParams(location.search).get("room") || "";
+      const canApprove = role === "PROFESSEUR" || role === "ADMIN";
+      const submitLabel = role === "ETUDIANT" ? "Envoyer la demande" : "Reserver le creneau";
+
+      main.innerHTML = `<div class="grid-2">
+        <div class="card"><h3>Nouvelle reservation</h3>
+          <div id="alert" hidden></div>
+          <form id="bookForm">
+            <label for="roomId">Salle</label>
+            <select id="roomId" required><option value="">Chargement des salles...</option></select>
+            <p class="muted" style="font-size:0.85rem;margin-top:4px">Selectionnez une salle (ex. AMPHI-A, A-204).</p>
+            <label>Debut</label><input id="start" type="datetime-local" required />
+            <label>Fin</label><input id="end" type="datetime-local" required />
+            <label><input type="checkbox" id="recurring" /> Recurrence hebdomadaire (professeur)</label>
+            <button class="btn btn-primary btn-block" type="submit">${submitLabel}</button>
+          </form>
+        </div>
+        <div class="card"><h3>Liste des reservations</h3>
+          ${canApprove ? '<p class="muted">Les demandes <strong>En attente</strong> peuvent etre confirmees ci-dessous.</p>' : ''}
+          <div id="list" class="muted">Chargement...</div></div>
+      </div>`;
+      document.getElementById("start").value = defaultDateTimeLocal(24).slice(0, 16);
+      document.getElementById("end").value = defaultDateTimeLocal(26).slice(0, 16);
+      if (role === "ETUDIANT") document.getElementById("recurring").disabled = true;
+
+      function statusLabel(st) {
+        if (st === "PENDING") return "En attente";
+        if (st === "CONFIRMED") return "Confirmee";
+        if (st === "CANCELLED") return "Annulee";
+        return st;
+      }
+
+      async function loadRooms() {
+        const sel = document.getElementById("roomId");
+        const r = await apiGet("/api/rooms?availableOnly=true");
+        if (!r.ok) {
+          sel.innerHTML = '<option value="">Erreur chargement salles</option>';
+          return;
+        }
+        const rooms = r.data.rooms || [];
+        sel.innerHTML =
+          '<option value="">— Choisir une salle —</option>' +
+          rooms
+            .map(
+              (room) =>
+                `<option value="${room.id}"${prefill === room.id ? " selected" : ""}>${room.id} — ${room.name} (${room.building})</option>`
+            )
+            .join("");
+        if (prefill && !rooms.some((x) => x.id === prefill)) {
+          sel.innerHTML += `<option value="${prefill}" selected>${prefill}</option>`;
+        }
+      }
+
+      async function loadList() {
+        const list = document.getElementById("list");
+        const r = await apiGet("/api/bookings");
+        if (!r.ok) { list.textContent = r.data.message || "Erreur"; return; }
+        const rows = r.data.bookings || [];
+        if (!rows.length) { list.textContent = "Aucune reservation."; return; }
+        list.innerHTML = rows.map((b) => {
+          const st = b.status === "PENDING" ? "tag-wait" : b.status === "CONFIRMED" ? "tag-ok" : "tag-busy";
+          const showApprove =
+            canApprove && b.status === "PENDING" && b.userEmail.toLowerCase() !== getEmail().toLowerCase();
+          return `<div class="room-card" style="margin-bottom:10px">
+            <strong>${b.roomId}</strong> <span class="tag ${st}">${statusLabel(b.status)}</span>
+            <p class="muted">${b.start} → ${b.end}</p>
+            ${b.userEmail ? `<p class="muted">${b.userEmail}</p>` : ""}
+            <div style="margin-top:8px">
+              ${b.status !== "CANCELLED" ? `<button class="btn btn-outline btn-sm" data-cancel="${b.id}">Annuler</button>` : ""}
+              ${showApprove ? `<button class="btn btn-primary btn-sm" data-val="${b.id}">Confirmer la reservation</button>` : ""}
+            </div></div>`;
+        }).join("");
+        list.querySelectorAll("[data-cancel]").forEach((btn) => btn.addEventListener("click", async () => { await apiDelete("/api/bookings/" + btn.dataset.cancel); loadList(); }));
+        list.querySelectorAll("[data-val]").forEach((btn) => btn.addEventListener("click", async () => {
+          const res = await apiPost("/api/bookings/" + btn.dataset.val + "/validate", {}, true);
+          if (!res.ok) alert(res.data.message || "Erreur");
+          loadList();
+        }));
+      }
+
+      document.getElementById("bookForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const alertEl = document.getElementById("alert");
+        const roomId = document.getElementById("roomId").value.trim();
+        if (!roomId) {
+          showAlert(alertEl, "Choisissez une salle dans la liste.", "error");
+          return;
+        }
+        const r = await apiPost("/api/bookings", {
+          roomId,
+          start: document.getElementById("start").value + ":00",
+          end: document.getElementById("end").value + ":00",
+          recurring: document.getElementById("recurring").checked,
+        }, true);
+        const okMsg = role === "ETUDIANT" ? "Demande envoyee. En attente de confirmation." : "Reservation enregistree.";
+        showAlert(alertEl, r.ok ? okMsg : r.data.message, r.ok ? "success" : "error");
+        if (r.ok) loadList();
+      });
+      loadRooms();
+      loadList();
+    });
+  </script>
+</body>
+</html>

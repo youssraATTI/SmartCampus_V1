@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Profil - SmartCampus</title>
+  <link rel="stylesheet" href="assets/css/app.css?v=6" />
+</head>
+<body class="app-body">
+  <div id="root"></div>
+  <script src="assets/js/api.js?v=6"></script>
+  <script>
+    mountApp("profile", "Mon profil", "Informations et mot de passe (USER)", async (main) => {
+      main.innerHTML = `<div class="grid-2">
+        <div class="card" id="info">Chargement...</div>
+        <div class="card"><h3>Changer le mot de passe</h3><div id="alert" hidden></div>
+          <form id="pwdForm"><label>Actuel</label><input id="cur" type="password" required />
+          <label>Nouveau (8+)</label><input id="newp" type="password" minlength="8" required />
+          <button class="btn btn-primary" type="submit">Mettre a jour</button></form></div></div>`;
+      const r = await apiGet("/api/profile");
+      if (r.ok) document.getElementById("info").innerHTML = `<h3>${r.data.email}</h3><p>Role : <strong>${roleLabel(r.data.role)}</strong></p><p class="muted">Notifications : ${r.data.notifications}</p>`;
+      document.getElementById("pwdForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const res = await apiPut("/api/profile/password", { currentPassword: document.getElementById("cur").value, newPassword: document.getElementById("newp").value });
+        showAlert(document.getElementById("alert"), res.data.message, res.ok ? "success" : "error");
+      });
+    });
+  </script>
+</body>
+</html>

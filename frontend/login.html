@@ -4,45 +4,42 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Connexion - SmartCampus</title>
-  <link rel="stylesheet" href="assets/css/app.css" />
+  <link rel="stylesheet" href="assets/css/app.css?v=6" />
 </head>
-<body>
-  <div class="layout">
-    <div class="auth-card card">
-      <h1>SmartCampus</h1>
-      <p class="muted">Connectez-vous avec votre e-mail @ensa.ma</p>
-      <div id="alert" class="alert alert-error" hidden></div>
-      <form id="loginForm">
-        <label for="email">E-mail</label>
-        <input id="email" type="email" required placeholder="vous@ensa.ma" />
-        <label for="password">Mot de passe</label>
-        <input id="password" type="password" required />
-        <button class="btn btn-primary" type="submit">Se connecter</button>
-      </form>
-      <p class="footer-links">
-        <a href="register.html">Creer un compte</a> &middot;
-        <a href="forgot-password.html">Mot de passe oublie</a>
-      </p>
+<body class="auth-page">
+  <div class="auth-card">
+    <div class="auth-brand">
+      <div class="logo">Smart<span>Campus</span></div>
+      <p>ENSA Khouribga — salles, reservations et administration campus</p>
     </div>
+    <div id="alert" hidden class="alert alert-error"></div>
+    <form id="loginForm">
+      <label for="email">E-mail institutionnel</label>
+      <input id="email" type="email" required placeholder="vous@ensa.ma" autocomplete="username" />
+      <label for="password">Mot de passe</label>
+      <input id="password" type="password" required autocomplete="current-password" />
+      <button class="btn btn-primary btn-block" type="submit">Se connecter</button>
+    </form>
+    <p class="footer-links">
+      <a href="register.html">Creer un compte</a> · <a href="forgot-password.html">Mot de passe oublie</a>
+    </p>
   </div>
-  <script src="assets/js/api.js"></script>
+  <script src="assets/js/api.js?v=6"></script>
   <script>
-    document.getElementById("loginForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
+    async function doLogin(email, password) {
       const alertEl = document.getElementById("alert");
-      const email = document.getElementById("email").value.trim();
-      const password = document.getElementById("password").value;
       const r = await apiPost("/api/auth/login", { email, password }, false);
       if (r.ok && r.data.token) {
-        setSession(r.data.token, r.data.role);
+        setSession(r.data.token, r.data.role, email);
         location.href = "dashboard.html";
         return;
       }
-      if (r.status === 429) {
-        showAlert(alertEl, "Compte bloque : trop de tentatives.", "error");
-      } else {
-        showAlert(alertEl, (r.data && r.data.message) || "E-mail ou mot de passe incorrect.", "error");
-      }
+      const msg = (r.data && r.data.message) || "E-mail ou mot de passe incorrect. Verifiez que RUN-API.ps1 tourne (port 8080).";
+      showAlert(alertEl, msg, "error");
+    }
+    document.getElementById("loginForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      doLogin(document.getElementById("email").value.trim(), document.getElementById("password").value);
     });
   </script>
 </body>

@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Notifications - SmartCampus</title>
+  <link rel="stylesheet" href="assets/css/app.css?v=6" />
+</head>
+<body class="app-body">
+  <div id="root"></div>
+  <script src="assets/js/api.js?v=6"></script>
+  <script>
+    mountApp("notif", "Notifications", "Messages lies a vos reservations et au campus", async (main) => {
+      main.innerHTML = `<div class="card" id="list">Chargement...</div>`;
+      const r = await apiGet("/api/profile/notifications");
+      const list = document.getElementById("list");
+      if (!r.ok) { list.textContent = r.data.message; return; }
+      const items = r.data.items || [];
+      list.innerHTML = items.length ? items.map((n) => `<div class="room-card" style="margin-bottom:12px"><strong>${n.subject}</strong><p class="muted">${n.at}</p><p>${n.body}</p></div>`).join("") : "<p class='muted'>Aucune notification. Faites une reservation pour en recevoir une.</p>";
+    });
+  </script>
+</body>
+</html>

@@ -4,25 +4,30 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Inscription - SmartCampus</title>
+  <link rel="stylesheet" href="/assets/css/app.css" />
   <link rel="stylesheet" href="assets/css/app.css" />
 </head>
-<body>
-  <div class="layout">
-    <div class="auth-card card">
+<body class="auth-page">
+  <div class="auth-shell">
+    <aside class="auth-hero">
+      <div class="logo">Smart<span>Campus</span></div>
+      <p>Rejoignez le portail avec votre e-mail institutionnel.</p>
+    </aside>
+    <main class="auth-panel">
       <h1>Inscription</h1>
-      <p class="muted">SC-15 : e-mail institutionnel @ensa.ma, mot de passe 8 caracteres min.</p>
+      <p class="lead">Adresse @ensa.ma obligatoire, mot de passe de 8 caracteres minimum.</p>
       <div id="alert" hidden></div>
       <form id="registerForm">
         <label for="regEmail">E-mail</label>
         <input id="regEmail" type="email" required />
         <label for="regPassword">Mot de passe</label>
         <input id="regPassword" type="password" required minlength="8" />
-        <button class="btn btn-primary" type="submit">S'inscrire</button>
+        <button class="btn btn-primary" type="submit">Creer mon compte</button>
       </form>
-      <p class="footer-links"><a href="login.html">Deja un compte ? Connexion</a></p>
-    </div>
+      <p class="footer-links"><a href="login.html">Deja inscrit ? Connexion</a></p>
+    </main>
   </div>
-  <script src="assets/js/api.js"></script>
+  <script src="assets/js/api.js?v=6"></script>
   <script>
     document.getElementById("registerForm").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -36,7 +41,7 @@
         false
       );
       if (r.ok) {
-        showAlert(alertEl, "Compte cree. Vous pouvez vous connecter.", "success");
+        showAlert(alertEl, "Compte cree. Redirection...", "success");
         setTimeout(() => (location.href = "login.html"), 1200);
         return;
       }
