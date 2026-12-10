@@ -15,6 +15,7 @@ class RegistrationTest {
     @BeforeEach
     void setUp() {
         loginService = new LoginService(3);
+        loginService.registerUser("etudiant@ensa.ma", "motdepasse123", "ETUDIANT");
     }
 
     @Test

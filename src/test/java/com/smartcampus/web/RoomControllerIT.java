@@ -35,7 +35,7 @@ class RoomControllerIT {
   @Test
   void room_withoutToken_returns401() throws Exception {
     mockMvc
-        .perform(get("/api/rooms/A-101"))
+        .perform(get("/api/rooms/A-204"))
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.message").isNotEmpty());
   }
@@ -45,10 +45,10 @@ class RoomControllerIT {
     String token = tokenFor("etudiant@ensa.ma", "motdepasse123");
 
     mockMvc
-        .perform(get("/api/rooms/A-101").header("Authorization", "Bearer " + token))
+        .perform(get("/api/rooms/A-204").header("Authorization", "Bearer " + token))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.id").value("A-101"))
-        .andExpect(jsonPath("$.capacity").value(40))
+        .andExpect(jsonPath("$.id").value("A-204"))
+        .andExpect(jsonPath("$.capacity").value(45))
         .andExpect(jsonPath("$.manager").doesNotExist())
         .andExpect(jsonPath("$.bookingRules").doesNotExist());
   }
@@ -58,7 +58,7 @@ class RoomControllerIT {
     String token = tokenFor("prof@ensa.ma", "prof12345");
 
     mockMvc
-        .perform(get("/api/rooms/A-101").header("Authorization", "Bearer " + token))
+        .perform(get("/api/rooms/A-204").header("Authorization", "Bearer " + token))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.manager").value("scolarite@ensa.ma"))
         .andExpect(jsonPath("$.bookingRules").isNotEmpty());

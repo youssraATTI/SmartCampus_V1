@@ -1,5 +1,6 @@
 package com.smartcampus.service;
 
+import com.smartcampus.auth.UserRole;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -27,9 +28,102 @@ public class LoginService {
 
     public LoginService(int maxFailedAttempts) {
         this.maxFailedAttempts = maxFailedAttempts;
-        registerUser("etudiant@ensa.ma", "motdepasse123", "ETUDIANT");
-        registerUser("admin@ensa.ma", "admin12345", "ADMIN");
-        registerUser("prof@ensa.ma", "prof12345", "PROFESSEUR");
+    }
+
+    public void clearAllAccounts() {
+        users.clear();
+        failedAttempts.clear();
+    }
+
+    public String findRole(String email) {
+        UserAccount account = users.get(normalizeEmail(email));
+        return account == null ? null : account.role();
+    }
+
+    public int countUsers() {
+        return users.size();
+    }
+
+    public java.util.List<Map<String, String>> listUsersBrief() {
+        java.util.List<Map<String, String>> list = new java.util.ArrayList<>();
+        users.forEach(
+            (email, acc) ->
+                list.add(
+                    Map.of(
+                        "email", email,
+                        "role", acc.role(),
+                        "locked", String.valueOf(isLocked(email)))));
+        return list;
+    }
+
+    public boolean isLocked(String email) {
+        return failedAttempts.getOrDefault(normalizeEmail(email), 0) >= maxFailedAttempts;
+    }
+
+  public void unlockAccount(String email) {
+    failedAttempts.remove(normalizeEmail(email));
+  }
+
+  /** Blocage administratif (compte inactif temporairement). */
+  public void lockAccount(String email) {
+    String normalized = normalizeEmail(email);
+    if (users.containsKey(normalized)) {
+      failedAttempts.put(normalized, maxFailedAttempts);
+    }
+  }
+
+  /** Creation de compte par l'administrateur (role au choix). */
+  public OperationResult createUserByAdmin(String email, String password, String role) {
+    String normalized = normalizeEmail(email);
+    if (!INSTITUTIONAL_EMAIL.matcher(normalized).matches()) {
+      return OperationResult.invalid(
+          "Seule une adresse e-mail institutionnelle (" + INSTITUTIONAL_DOMAIN + ") est acceptee.");
+    }
+    OperationResult passwordCheck = checkPasswordPolicy(password);
+    if (!passwordCheck.success()) {
+      return passwordCheck;
+    }
+    try {
+      UserRole.fromString(role);
+    } catch (Exception ex) {
+      return OperationResult.invalid("Role invalide.");
+    }
+    if (users.putIfAbsent(normalized, new UserAccount(password, UserRole.fromString(role).name())) != null) {
+      return OperationResult.conflict("Un compte existe deja avec cet e-mail.");
+    }
+    return OperationResult.ok("Utilisateur cree.");
+  }
+
+    public OperationResult changePassword(String email, String currentPassword, String newPassword) {
+        String normalized = normalizeEmail(email);
+        UserAccount account = users.get(normalized);
+        if (account == null) {
+            return OperationResult.invalid("Compte introuvable.");
+        }
+        if (!account.password().equals(currentPassword)) {
+            return OperationResult.invalid("Mot de passe actuel incorrect.");
+        }
+        OperationResult check = checkPasswordPolicy(newPassword);
+        if (!check.success()) {
+            return check;
+        }
+        users.put(normalized, new UserAccount(newPassword, account.role()));
+        return OperationResult.ok("Mot de passe modifie.");
+    }
+
+    public OperationResult assignRole(String email, String role) {
+        String normalized = normalizeEmail(email);
+        UserAccount account = users.get(normalized);
+        if (account == null) {
+            return OperationResult.invalid("Utilisateur introuvable.");
+        }
+        try {
+            UserRole.fromString(role);
+        } catch (Exception ex) {
+            return OperationResult.invalid("Role invalide.");
+        }
+        users.put(normalized, new UserAccount(account.password(), UserRole.fromString(role).name()));
+        return OperationResult.ok("Role mis a jour.");
     }
 
     public void registerUser(String email, String password) {
@@ -37,28 +131,34 @@ public class LoginService {
     }
 
     public void registerUser(String email, String password, String role) {
-        users.put(email, new UserAccount(password, role));
+        users.put(normalizeEmail(email), new UserAccount(password, role));
     }
 
     public LoginResult login(String email, String password) {
         if (email == null || email.isBlank()) {
-            return LoginResult.failure("L'e-mail est obligatoire.");
+            return LoginResult.failure("L'e-mail est obligatoire.", false);
         }
         if (password == null || password.isBlank()) {
-            return LoginResult.failure("Le mot de passe est obligatoire.");
+            return LoginResult.failure("Le mot de passe est obligatoire.", false);
         }
 
-        UserAccount account = users.get(email);
+        String normalized = normalizeEmail(email);
+        if (isLocked(normalized)) {
+            return LoginResult.failure("Compte temporairement bloque apres plusieurs tentatives.", false);
+        }
+
+        UserAccount account = users.get(normalized);
         if (account != null && account.password().equals(password)) {
-            failedAttempts.remove(email);
+            failedAttempts.remove(normalized);
             return LoginResult.ok(account.role());
         }
 
-        int attempts = failedAttempts.merge(email, 1, Integer::sum);
+        int attempts = failedAttempts.merge(normalized, 1, Integer::sum);
         if (attempts >= maxFailedAttempts) {
-            return LoginResult.failure("Compte temporairement bloqué après plusieurs tentatives.");
+            return LoginResult.failure(
+                "Compte temporairement bloque apres plusieurs tentatives.", true);
         }
-        return LoginResult.failure("E-mail ou mot de passe incorrect.");
+        return LoginResult.failure("E-mail ou mot de passe incorrect.", false);
     }
 
     /** SC-15 : création d'un compte avec une adresse e-mail institutionnelle. */
@@ -120,13 +220,13 @@ public class LoginService {
 
     public record UserAccount(String password, String role) {}
 
-    public record LoginResult(boolean success, String message, String role) {
+    public record LoginResult(boolean success, String message, String role, boolean newlyLocked) {
         public static LoginResult ok(String role) {
-            return new LoginResult(true, null, role);
+            return new LoginResult(true, null, role, false);
         }
 
-        public static LoginResult failure(String message) {
-            return new LoginResult(false, message, null);
+        public static LoginResult failure(String message, boolean newlyLocked) {
+            return new LoginResult(false, message, null, newlyLocked);
         }
     }
 
