@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Accès refusé - SmartCampus</title>
+  <link rel="stylesheet" href="assets/css/app.css?v=30" />
+</head>
+<body class="auth-page">
+  <div class="auth-card" style="max-width: 520px">
+    <div class="auth-brand">
+      <div class="logo">Smart<span>Campus</span></div>
+      <p class="auth-tagline">Accès limité selon votre profil</p>
+    </div>
+    <div class="alert alert-error">Cette page n'est pas accessible avec votre compte actuel.</div>
+    <p class="muted">Connectez-vous avec un profil autorisé ou revenez au tableau de bord.</p>
+    <div class="btn-group" style="margin-top: 20px">
+      <a class="btn btn-primary" href="dashboard.html">Tableau de bord</a>
+      <a class="btn btn-outline" href="help.html">Guide</a>
+      <button type="button" class="btn btn-outline" onclick="logout()">Déconnexion</button>
+    </div>
+  </div>
+  <script src="assets/js/api-config.js?v=12"></script>
+  <script src="assets/js/app-shared.js?v=3"></script>
+  <script src="assets/js/api.js?v=20"></script>
+</body>
+</html>

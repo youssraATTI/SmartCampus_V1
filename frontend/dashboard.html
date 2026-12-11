@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tableau de bord - SmartCampus</title>
+  <link rel="stylesheet" href="assets/css/app.css?v=30" />
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+</head>
+<body class="app-body">
+  <div id="root"></div>
+  <script src="assets/js/api-config.js?v=12"></script>
+  <script src="assets/js/app-shared.js?v=3"></script>
+  <script src="assets/js/app-metier.js?v=4"></script>
+  <script src="assets/js/api.js?v=20"></script>
+  <script src="assets/js/app-dashboard.js?v=1"></script>
+  <script>
+    const role = localStorage.getItem("role");
+    const dashTitle =
+      role === "ADMIN"
+        ? "Vue d\u2019ensemble"
+        : role === "PERSONNEL"
+          ? "Tableau de bord"
+          : "Tableau de bord";
+    mountApp("dashboard", dashTitle, "Aper\u00e7u de votre activit\u00e9 sur le campus", (main) =>
+      renderRoleDashboard(main)
+    );
+  </script>
+</body>
+</html>

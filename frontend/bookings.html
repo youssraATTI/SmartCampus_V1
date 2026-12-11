@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>R&eacute;servations - SmartCampus</title>
+  <link rel="stylesheet" href="assets/css/app.css?v=30" />
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+</head>
+<body class="app-body">
+  <div id="root"></div>
+  <script src="assets/js/api-config.js?v=12"></script>
+  <script src="assets/js/app-shared.js?v=4"></script>
+  <script src="assets/js/app-metier.js?v=4"></script>
+  <script src="assets/js/api.js?v=20"></script>
+  <script>
+    mountApp("bookings", "R\u00e9servations", "Planifiez et suivez vos cr\u00e9neaux", async (main) => {
+      const role = getRole();
+      const p = getRoleProfile(role);
+      const prefill = new URLSearchParams(location.search).get("room") || "";
+      const focusPending = new URLSearchParams(location.search).get("focus") === "pending";
+      const canApprove = canValidateBookings();
+      const submitLabel = p.submitLabel;
+
+      main.innerHTML =
+        `<div class="grid-2">
+        <div class="card"><h3 class="section-title">${escapeHtml(p.formTitle)}</h3>
+          <div id="alert" hidden></div>
+          <form id="bookForm">
+            ${p.assignee ? `
+            <label for="assigneeEmail">Utilisateur concern&eacute; ${p.assignRequired ? "(obligatoire)" : "(optionnel)"}</label>
+            <select id="assigneeEmail" ${p.assignRequired ? "required" : ""}></select>` : ""}
+            <label for="roomId">Salle</label>
+            <select id="roomId" required><option value="">Chargement...</option></select>
+            <label>D&eacute;but</label><input id="start" type="datetime-local" required />
+            <label>Fin</label><input id="end" type="datetime-local" required />
+            ${p.recurrence ? '<label class="check-row"><input type="checkbox" id="recurring" /> R&eacute;currence hebdomadaire</label>' : ""}
+            <button class="btn btn-primary btn-block" type="submit">${submitLabel}</button>
+          </form>
+        </div>
+        <div class="card">
+          <h3 class="section-title">${escapeHtml(p.listTitle)}</h3>
+          <div class="filters">
+            <div class="field"><label>Période</label>
+              <select id="periodFilter">
+                <option value="upcoming">A venir</option>
+                <option value="past">Passees</option>
+                <option value="cancelled">Annulees</option>
+                <option value="all">Toutes</option>
+              </select>
+            </div>
+            ${canApprove ? `<div class="field"><label>Statut</label>
+              <select id="statusFilter">
+                <option value="">Tous</option>
+                <option value="PENDING">En attente seulement</option>
+                <option value="CONFIRMED">Confirmees</option>
+              </select></div>` : ""}
+          </div>
+          <div id="list" class="muted">Chargement...</div>
+        </div>
+      </div>
+      <div id="editModalHost"></div>`;
+
+      document.getElementById("start").value = defaultDateTimeLocal(24).slice(0, 16);
+      document.getElementById("end").value = defaultDateTimeLocal(26).slice(0, 16);
+      if (p.assignee) {
+        await fillCampusUserSelect(document.getElementById("assigneeEmail"), {
+          required: p.assignRequired,
+        });
+      }
+      if (focusPending && document.getElementById("statusFilter")) {
+        document.getElementById("statusFilter").value = "PENDING";
+      }
+      const recEl = document.getElementById("recurring");
+
+      async function loadRooms() {
+        const sel = document.getElementById("roomId");
+        const r = await apiGet("/api/rooms?availableOnly=true");
+        if (!r.ok) {
+          sel.innerHTML = '<option value="">Chargement impossible</option>';
+          return;
+        }
+        const rooms = r.data.rooms || [];
+        sel.innerHTML =
+          '<option value="">— Choisir une salle —</option>' +
+          rooms
+            .map(
+              (room) =>
+                `<option value="${escapeHtml(room.id)}"${prefill === room.id ? " selected" : ""}>${escapeHtml(room.id)} — ${escapeHtml(room.name)}</option>`
+            )
+            .join("");
+      }
+
+      function openEditModal(booking) {
+        const host = document.getElementById("editModalHost");
+        host.innerHTML = `<div class="modal-backdrop" id="modalBg">
+          <div class="modal-card" role="dialog" aria-labelledby="editTitle">
+            <h3 id="editTitle">Modifier la reservation</h3>
+            <p class="muted">${escapeHtml(booking.roomId)} · ${bookingStatusLabel(booking.status)}</p>
+            <label>Debut</label>
+            <input id="editStart" type="datetime-local" />
+            <label>Fin</label>
+            <input id="editEnd" type="datetime-local" />
+            <div class="btn-group" style="margin-top:12px">
+              <button type="button" class="btn btn-primary" id="saveEdit">Enregistrer</button>
+              <button type="button" class="btn btn-outline" id="cancelEdit">Annuler</button>
+            </div>
+            <div id="editAlert" hidden></div>
+          </div></div>`;
+        const toLocal = (s) => (s || "").slice(0, 16);
+        document.getElementById("editStart").value = toLocal(booking.start);
+        document.getElementById("editEnd").value = toLocal(booking.end);
+        document.getElementById("cancelEdit").onclick = () => (host.innerHTML = "");
+        document.getElementById("modalBg").onclick = (e) => {
+          if (e.target.id === "modalBg") host.innerHTML = "";
+        };
+        document.getElementById("saveEdit").onclick = async () => {
+          const res = await apiPut("/api/bookings/" + encodeURIComponent(booking.id), {
+            roomId: booking.roomId,
+            start: document.getElementById("editStart").value + ":00",
+            end: document.getElementById("editEnd").value + ":00",
+          });
+          if (!res.ok) {
+            alert(apiMessage(res, "Modification impossible pour ce créneau."));
+            return;
+          }
+          host.innerHTML = "";
+          loadList();
+        };
+      }
+
+      const bookingsById = {};
+
+      async function loadList() {
+        const list = document.getElementById("list");
+        const period = document.getElementById("periodFilter").value;
+        let q = "/api/bookings?period=" + encodeURIComponent(period);
+        const st = document.getElementById("statusFilter");
+        if (st && st.value) q += "&status=" + encodeURIComponent(st.value);
+        const r = await apiGet(q);
+        if (!r.ok) {
+          list.innerHTML = emptyState("Réservations", apiMessage(r, "Aucune donnée à afficher."));
+          return;
+        }
+        let rows = r.data.bookings || [];
+        if (st && st.value) rows = rows.filter((b) => b.status === st.value);
+        Object.keys(bookingsById).forEach((k) => delete bookingsById[k]);
+        rows.forEach((b) => {
+          bookingsById[b.id] = b;
+        });
+        if (!rows.length) {
+          list.innerHTML = emptyState("Aucune reservation", "Changez le filtre ou creez un creneau.");
+          return;
+        }
+        list.innerHTML = rows
+          .map((b) => {
+            const showApprove =
+              canApprove && b.status === "PENDING" && (b.userEmail || "").toLowerCase() !== getEmail().toLowerCase();
+            const canEdit = b.status !== "CANCELLED" && b.status !== "PENDING";
+            return `<div class="room-card" style="margin-bottom:10px">
+            <strong>${escapeHtml(b.roomId)}</strong>
+            <span class="tag ${bookingStatusClass(b.status)}">${bookingStatusLabel(b.status)}</span>
+            ${b.recurring ? '<span class="tag tag-wait">Recurrent</span>' : ""}
+            <p class="muted">${formatDateTime(b.start)} → ${formatDateTime(b.end)}</p>
+            ${b.userEmail ? `<p class="muted">${escapeHtml(b.userEmail)}</p>` : ""}
+            <div class="btn-group" style="margin-top:8px">
+              ${b.status !== "CANCELLED" ? `<button class="btn btn-outline btn-sm" data-cancel="${escapeHtml(b.id)}">Annuler</button>` : ""}
+              ${canEdit ? `<button class="btn btn-outline btn-sm" data-edit="${escapeHtml(b.id)}">Modifier</button>` : ""}
+              ${showApprove ? `<button class="btn btn-primary btn-sm" data-val="${escapeHtml(b.id)}">Confirmer</button>` : ""}
+            </div></div>`;
+          })
+          .join("");
+        list.querySelectorAll("[data-cancel]").forEach((btn) =>
+          btn.addEventListener("click", async () => {
+            if (!confirm("Annuler cette reservation ?")) return;
+            await apiDelete("/api/bookings/" + btn.dataset.cancel);
+            loadList();
+            refreshNotifUnread();
+          })
+        );
+        list.querySelectorAll("[data-val]").forEach((btn) =>
+          btn.addEventListener("click", async () => {
+            const res = await apiPost("/api/bookings/" + btn.dataset.val + "/validate", {}, true);
+            if (!res.ok) alert(apiMessage(res));
+            loadList();
+          })
+        );
+        list.querySelectorAll("[data-edit]").forEach((btn) =>
+          btn.addEventListener("click", () => {
+            const b = bookingsById[btn.dataset.edit];
+            if (b) openEditModal(b);
+          })
+        );
+      }
+
+      document.getElementById("bookForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const alertEl = document.getElementById("alert");
+        const roomId = document.getElementById("roomId").value.trim();
+        if (!roomId) {
+          showAlert(alertEl, "Choisissez une salle.", "error");
+          return;
+        }
+        const rec = document.getElementById("recurring");
+        const recurring = rec && rec.type === "checkbox" ? rec.checked : false;
+        const body = {
+          roomId,
+          start: document.getElementById("start").value + ":00",
+          end: document.getElementById("end").value + ":00",
+          recurring,
+        };
+        const assigneeEl = document.getElementById("assigneeEmail");
+        if (assigneeEl) {
+          const em = assigneeEl.value.trim();
+          if (p.assignRequired && !em) {
+            showAlert(alertEl, "Indiquez l'utilisateur concern&eacute;.", "error");
+            return;
+          }
+          if (em) body.assigneeEmail = em;
+        }
+        const r = await apiPost("/api/bookings", body, true);
+        let okMsg =
+          role === "ETUDIANT"
+            ? "Demande envoyée. Vous serez notifié après validation."
+            : "Réservation enregistrée.";
+        if (body.assigneeEmail) {
+          okMsg = "Réservation enregistrée pour " + body.assigneeEmail + ".";
+        }
+        showAlert(alertEl, r.ok ? okMsg : apiMessage(r), r.ok ? "success" : "error");
+        if (r.ok) {
+          loadList();
+          refreshNotifUnread();
+        }
+      });
+      document.getElementById("periodFilter").addEventListener("change", loadList);
+      const sf = document.getElementById("statusFilter");
+      if (sf) sf.addEventListener("change", loadList);
+      loadRooms();
+      loadList();
+    });
+  </script>
+</body>
+</html>

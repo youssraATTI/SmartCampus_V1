@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Administration - SmartCampus</title>
+  <link rel="stylesheet" href="assets/css/app.css?v=30" />
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+</head>
+<body class="app-body">
+  <div id="root"></div>
+  <script src="assets/js/api-config.js?v=12"></script>
+  <script src="assets/js/app-shared.js?v=3"></script>
+  <script src="assets/js/app-metier.js?v=4"></script>
+  <script src="assets/js/api.js?v=20"></script>
+  <script>
+    if (!requireAuth()) throw new Error("auth");
+    if (!guardRoles(["ADMIN"])) throw new Error("role");
+    mountApp("admin", "Administration", "Comptes utilisateurs, rôles et journal d'activité", async (main) => {
+      main.innerHTML = `<div id="stats" class="grid-4"></div>
+        <div class="card"><h3 class="section-title">Creer un utilisateur</h3>
+          <div id="createAlert" hidden></div>
+          <form id="createUser" class="grid-2" style="align-items:end">
+            <div>
+              <label>E-mail @ensa.ma</label><input id="newEmail" type="email" required />
+              <label>Mot de passe (8+)</label><input id="newPass" type="password" required minlength="8" />
+            </div>
+            <div>
+              <label>Role</label>
+              <select id="newRole"><option>ETUDIANT</option><option>PROFESSEUR</option><option>PERSONNEL</option><option>ADMIN</option></select>
+              <button class="btn btn-primary" type="submit">Creer</button>
+            </div>
+          </form></div>
+        <div class="card" id="audit-section">
+          <h3 class="section-title">Journal de securite (audit)
+            <input id="auditFilter" placeholder="Filtrer type ou e-mail..." style="max-width:220px;margin:0" />
+          </h3>
+          <div id="audit-table"></div>
+        </div>
+        <div class="card"><h3 class="section-title">Utilisateurs</h3><div id="users"></div></div>`;
+
+      async function loadStats() {
+        const s = await apiGet("/api/admin/dashboard");
+        if (!s.ok) return;
+        document.getElementById("stats").innerHTML = `
+          <div class="stat-card"><h3>${s.data.users}</h3><p>Comptes</p></div>
+          <div class="stat-card"><h3>${s.data.rooms}</h3><p>Salles</p></div>
+          <div class="stat-card"><h3>${s.data.activeBookings}</h3><p>Reservations</p></div>
+          <div class="stat-card"><h3>${s.data.auditEvents}</h3><p>Audit</p></div>`;
+      }
+      await loadStats();
+
+      let auditCache = [];
+      async function loadAudit() {
+        const a = await apiGet("/api/admin/audit");
+        const el = document.getElementById("audit-table");
+        if (!a.ok) {
+          el.innerHTML = emptyState("Audit", apiMessage(a));
+          return;
+        }
+        auditCache = a.data.events || [];
+        renderAudit();
+      }
+      function renderAudit() {
+        const q = (document.getElementById("auditFilter").value || "").toLowerCase();
+        const events = auditCache.filter(
+          (e) =>
+            !q ||
+            (e.type || "").toLowerCase().includes(q) ||
+            (e.userEmail || "").toLowerCase().includes(q) ||
+            (e.details || "").toLowerCase().includes(q)
+        );
+        document.getElementById("audit-table").innerHTML =
+          "<table class='data'><tr><th>Type</th><th>Utilisateur</th><th>Detail</th><th>Date</th></tr>" +
+          (events.length
+            ? events
+                .map(
+                  (e) =>
+                    `<tr><td>${escapeHtml(e.type)}</td><td>${escapeHtml(e.userEmail)}</td><td>${escapeHtml(e.details)}</td><td>${escapeHtml(e.at || "")}</td></tr>`
+                )
+                .join("")
+            : "<tr><td colspan='4'>Aucun evenement</td></tr>") +
+          "</table>";
+      }
+      document.getElementById("auditFilter").addEventListener("input", renderAudit);
+
+      document.getElementById("createUser").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const r = await apiPost(
+          "/api/admin/users",
+          {
+            email: document.getElementById("newEmail").value.trim(),
+            password: document.getElementById("newPass").value,
+            role: document.getElementById("newRole").value,
+          },
+          true
+        );
+        showAlert(document.getElementById("createAlert"), apiMessage(r), r.ok ? "success" : "error");
+        if (r.ok) {
+          document.getElementById("createUser").reset();
+          loadUsers();
+          loadStats();
+        }
+      });
+
+      async function loadUsers() {
+        const u = await apiGet("/api/admin/users");
+        if (!u.ok) {
+          document.getElementById("users").innerHTML = emptyState("Utilisateurs", apiMessage(u));
+          return;
+        }
+        document.getElementById("users").innerHTML =
+          "<table class='data'><tr><th>E-mail</th><th>Role</th><th>Etat</th><th>Actions</th></tr>" +
+          (u.data.users || [])
+            .map((x) => {
+              const locked = x.locked === "true" || x.locked === true;
+              return `<tr><td>${escapeHtml(x.email)}</td><td>${escapeHtml(x.role)}</td><td>
+            ${locked ? "<span class='tag tag-busy'>Verrouille</span>" : "<span class='tag tag-ok'>Actif</span>"}</td><td>
+            ${locked ? `<button class="btn btn-primary btn-sm" data-u="${escapeHtml(x.email)}">Debloquer</button>` : `<button class="btn btn-outline btn-sm" data-l="${escapeHtml(x.email)}">Verrouiller</button>`}
+            <select data-e="${escapeHtml(x.email)}"><option ${x.role === "ETUDIANT" ? "selected" : ""}>ETUDIANT</option>
+            <option ${x.role === "PROFESSEUR" ? "selected" : ""}>PROFESSEUR</option>
+            <option ${x.role === "PERSONNEL" ? "selected" : ""}>PERSONNEL</option>
+            <option ${x.role === "ADMIN" ? "selected" : ""}>ADMIN</option></select>
+            <button class="btn btn-primary btn-sm" data-r="${escapeHtml(x.email)}">Role</button></td></tr>`;
+            })
+            .join("") +
+          "</table>";
+        document.querySelectorAll("[data-u]").forEach((b) =>
+          b.addEventListener("click", async () => {
+            await apiPost("/api/admin/users/unlock", { email: b.dataset.u }, true);
+            loadUsers();
+          })
+        );
+        document.querySelectorAll("[data-l]").forEach((b) =>
+          b.addEventListener("click", async () => {
+            if (!confirm("Verrouiller " + b.dataset.l + " ?")) return;
+            await apiPost("/api/admin/users/lock", { email: b.dataset.l }, true);
+            loadUsers();
+          })
+        );
+        document.querySelectorAll("[data-r]").forEach((b) =>
+          b.addEventListener("click", async () => {
+            const sel = document.querySelector(`select[data-e="${CSS.escape(b.dataset.r)}"]`);
+            await apiPut("/api/admin/users/role", { email: b.dataset.r, role: sel.value });
+            loadUsers();
+          })
+        );
+      }
+
+      await loadAudit();
+      await loadUsers();
+      if (location.hash === "#audit") {
+        const sec = document.getElementById("audit-section");
+        if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
+  </script>
+</body>
+</html>

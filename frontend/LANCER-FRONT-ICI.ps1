@@ -1,0 +1,5 @@
+# Raccourci si vous etes dans frontend/ par erreur
+$parent = Split-Path $PSScriptRoot -Parent
+$script = Join-Path $parent "RUN-FRONT.ps1"
+Write-Host "Redirection vers $script" -ForegroundColor Cyan
+Start-Process powershell.exe -ArgumentList "-NoExit","-ExecutionPolicy","Bypass","-File",$script

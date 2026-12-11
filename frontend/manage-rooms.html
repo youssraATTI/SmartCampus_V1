@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Gestion salles - SmartCampus</title>
+  <link rel="stylesheet" href="assets/css/app.css?v=30" />
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+</head>
+<body class="app-body">
+  <div id="root"></div>
+  <script src="assets/js/api-config.js?v=12"></script>
+  <script src="assets/js/app-shared.js?v=3"></script>
+  <script src="assets/js/app-metier.js?v=4"></script>
+  <script src="assets/js/api.js?v=20"></script>
+  <script>
+    if (!requireAuth()) throw new Error("auth");
+    if (!guardRoles(["PERSONNEL", "ADMIN"])) throw new Error("role");
+    mountApp("manage", "Gestion des salles", "Création, modification et ouverture ou fermeture des salles", async (main) => {
+      let editMode = false;
+      main.innerHTML = `<div class="card"><div id="alert" hidden></div>
+        <p class="muted" id="formHint">Nouvelle salle ou cliquez une ligne pour modifier.</p>
+        <form id="roomForm" class="grid-2">
+          <div>
+            <label>ID</label><input id="id" required placeholder="C-301" />
+            <label>Nom</label><input id="name" required />
+            <label>Batiment</label><input id="building" required />
+            <label>Etage</label><input id="floor" type="number" value="3" />
+            <label>Capacite</label><input id="capacity" type="number" value="35" />
+          </div>
+          <div>
+            <label>Responsable</label><input id="manager" placeholder="dr.alaoui@ensa.ma" />
+            <label>Regles</label><input id="rules" placeholder="Reservation 24h a l'avance" />
+            <label>Equipements (virgules)</label><input id="equip" placeholder="Videoprojecteur, Tableau blanc" />
+            <label class="check-row"><input type="checkbox" id="available" checked /> Salle ouverte aux r&eacute;servations</label>
+            <div class="btn-group">
+              <button class="btn btn-primary" type="submit">Enregistrer</button>
+              <button class="btn btn-outline btn-sm" type="button" id="resetBtn">Nouvelle</button>
+              <button class="btn btn-danger btn-sm" type="button" id="deleteBtn">Supprimer</button>
+            </div>
+          </div>
+        </form></div>
+        <div class="card">
+          <h3 class="section-title">Catalogue <button class="btn btn-outline btn-sm" type="button" id="reloadBtn">Actualiser</button></h3>
+          <table class="data"><thead><tr><th>ID</th><th>Nom</th><th>Bâtiment</th><th>Cap.</th><th>Statut</th><th>Actions</th></tr></thead>
+          <tbody id="tbody"></tbody></table></div>`;
+
+      function payload() {
+        return {
+          id: document.getElementById("id").value.trim(),
+          name: document.getElementById("name").value.trim(),
+          building: document.getElementById("building").value.trim(),
+          floor: parseInt(document.getElementById("floor").value, 10) || 0,
+          capacity: parseInt(document.getElementById("capacity").value, 10) || 0,
+          equipment: document.getElementById("equip").value.split(",").map((s) => s.trim()).filter(Boolean),
+          available: document.getElementById("available").checked,
+          manager: document.getElementById("manager").value.trim(),
+          bookingRules: document.getElementById("rules").value.trim(),
+        };
+      }
+
+      function resetForm() {
+        editMode = false;
+        document.getElementById("id").readOnly = false;
+        document.getElementById("roomForm").reset();
+        document.getElementById("floor").value = "3";
+        document.getElementById("capacity").value = "35";
+        document.getElementById("available").checked = true;
+        document.getElementById("formHint").textContent = "Nouvelle salle ou cliquez une ligne pour modifier.";
+      }
+
+      async function toggleStatus(room, open) {
+        const alertEl = document.getElementById("alert");
+        const r = await apiPatch("/api/admin/rooms/" + encodeURIComponent(room.id) + "/status", { available: open });
+        if (r.ok) {
+          showAlert(alertEl, open ? "Salle rouverte." : "Salle fermee.", "success");
+        } else {
+          const fb = await apiPut("/api/admin/rooms/" + encodeURIComponent(room.id), { ...room, available: open });
+          showAlert(alertEl, apiMessage(fb, "Impossible de changer le statut."), fb.ok ? "success" : "error");
+        }
+        loadTable();
+      }
+
+      async function loadTable() {
+        const r = await apiGet("/api/rooms?availableOnly=false");
+        const tbody = document.getElementById("tbody");
+        const rooms = (r.data && r.data.rooms) || [];
+        if (!r.ok) {
+          tbody.innerHTML = "<tr><td colspan='6'>" + escapeHtml(apiMessage(r)) + "</td></tr>";
+          return;
+        }
+        tbody.innerHTML = rooms
+          .map((room) => {
+            const data = encodeURIComponent(JSON.stringify(room));
+            return `<tr data-room="${data}" style="cursor:pointer">
+          <td>${escapeHtml(room.id)}</td><td>${escapeHtml(room.name)}</td><td>${escapeHtml(room.building)}</td>
+          <td>${room.capacity}</td>
+          <td>${room.available ? "<span class='tag tag-ok'>Ouverte</span>" : "<span class='tag tag-busy'>Fermee</span>"}</td>
+          <td class="btn-group" onclick="event.stopPropagation()">
+            ${room.available
+              ? `<button class="btn btn-outline btn-sm" data-close="${escapeHtml(room.id)}">Fermer</button>`
+              : `<button class="btn btn-primary btn-sm" data-open="${escapeHtml(room.id)}">Rouvrir</button>`}
+          </td></tr>`;
+          })
+          .join("");
+        const byId = {};
+        rooms.forEach((x) => {
+          byId[x.id] = x;
+        });
+        tbody.querySelectorAll("tr[data-room]").forEach((tr) => {
+          tr.addEventListener("click", () => {
+            const room = JSON.parse(decodeURIComponent(tr.getAttribute("data-room")));
+            editMode = true;
+            document.getElementById("id").value = room.id;
+            document.getElementById("id").readOnly = true;
+            document.getElementById("name").value = room.name || "";
+            document.getElementById("building").value = room.building || "";
+            document.getElementById("floor").value = room.floor ?? 0;
+            document.getElementById("capacity").value = room.capacity ?? 0;
+            document.getElementById("manager").value = room.manager || "";
+            document.getElementById("rules").value = room.bookingRules || "";
+            document.getElementById("equip").value = (room.equipment || []).join(", ");
+            document.getElementById("available").checked = !!room.available;
+            document.getElementById("formHint").textContent = "Modification " + room.id;
+          });
+        });
+        tbody.querySelectorAll("[data-close]").forEach((b) =>
+          b.addEventListener("click", async () => {
+            const room = byId[b.dataset.close];
+            if (room && confirm("Fermer la salle " + room.id + " ?")) await toggleStatus(room, false);
+          })
+        );
+        tbody.querySelectorAll("[data-open]").forEach((b) =>
+          b.addEventListener("click", async () => {
+            const room = byId[b.dataset.open];
+            if (room) await toggleStatus(room, true);
+          })
+        );
+      }
+
+      document.getElementById("roomForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const p = payload();
+        const alertEl = document.getElementById("alert");
+        const r = editMode
+          ? await apiPut("/api/admin/rooms/" + encodeURIComponent(p.id), p)
+          : await apiPost("/api/admin/rooms", p, true);
+        showAlert(alertEl, apiMessage(r, editMode ? "Mise a jour OK." : "Salle creee."), r.ok ? "success" : "error");
+        if (r.ok) {
+          resetForm();
+          loadTable();
+        }
+      });
+      document.getElementById("deleteBtn").addEventListener("click", async () => {
+        const id = document.getElementById("id").value.trim();
+        if (!id || !confirm("Supprimer " + id + " ?")) return;
+        const r = await apiDelete("/api/admin/rooms/" + encodeURIComponent(id));
+        showAlert(document.getElementById("alert"), apiMessage(r), r.ok ? "success" : "error");
+        if (r.ok) {
+          resetForm();
+          loadTable();
+        }
+      });
+      document.getElementById("resetBtn").addEventListener("click", resetForm);
+      document.getElementById("reloadBtn").addEventListener("click", loadTable);
+      loadTable();
+    });
+  </script>
+</body>
+</html>

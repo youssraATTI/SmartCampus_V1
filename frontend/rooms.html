@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Explorer les salles - SmartCampus</title>
+  <link rel="stylesheet" href="assets/css/app.css?v=30" />
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+</head>
+<body class="app-body">
+  <div id="root"></div>
+  <script src="assets/js/api-config.js?v=12"></script>
+  <script src="assets/js/app-shared.js?v=3"></script>
+  <script src="assets/js/app-metier.js?v=4"></script>
+  <script src="assets/js/api.js?v=20"></script>
+  <script>
+    const qs = new URLSearchParams(location.search);
+    mountApp("rooms", "Explorer les salles", "Recherche, filtres et r\u00e9servation", (main) => {
+      main.innerHTML =
+        '<div class="card">' +
+        '<div class="rooms-toolbar">' +
+        '<div class="field" style="flex:2;min-width:200px"><label>Recherche</label>' +
+        '<input id="search" type="search" placeholder="Nom, id, b\u00e2timent..." /></div>' +
+        '<div class="field"><label>B\u00e2timent</label><input id="building" placeholder="Ex. A" /></div>' +
+        '<div class="field"><label>Capacit\u00e9 min.</label><input id="minCap" type="number" min="0" placeholder="20" /></div>' +
+        '<div class="field"><label>\u00c9quipement</label><input id="equip" placeholder="Vid\u00e9oprojecteur" /></div>' +
+        '<div class="field"><label>Disponibilit\u00e9</label>' +
+        '<select id="availableOnly"><option value="true">Disponibles</option><option value="false">Toutes</option></select></div>' +
+        '<button class="btn btn-primary" type="button" id="btnSearch">Rechercher</button></div>' +
+        '<div id="alert" hidden></div>' +
+        '<p class="muted" id="resultCount"></p>' +
+        '<div id="list" class="room-grid"></div></div>';
+
+      const preQ = qs.get("q") || "";
+      if (preQ) document.getElementById("search").value = preQ;
+
+      async function load() {
+        const alertEl = document.getElementById("alert");
+        const listEl = document.getElementById("list");
+        const b = document.getElementById("building").value.trim();
+        const minCap = document.getElementById("minCap").value.trim();
+        const equip = document.getElementById("equip").value.trim();
+        const needle = document.getElementById("search").value.trim().toLowerCase();
+        let q = "/api/rooms?availableOnly=" + document.getElementById("availableOnly").value;
+        if (b) q += "&building=" + encodeURIComponent(b);
+        if (minCap) q += "&minCapacity=" + encodeURIComponent(minCap);
+        if (equip) q += "&equipment=" + encodeURIComponent(equip);
+        const r = await apiGet(q);
+        if (!r.ok) {
+          showAlert(alertEl, apiMessage(r), "error");
+          listEl.innerHTML = "";
+          return;
+        }
+        showAlert(alertEl, null);
+        let rooms = r.data.rooms || [];
+        if (needle) {
+          rooms = rooms.filter((x) => {
+            const hay = [x.id, x.name, x.building, ...(x.equipment || [])].join(" ").toLowerCase();
+            return hay.includes(needle);
+          });
+        }
+        document.getElementById("resultCount").textContent =
+          rooms.length + " salle(s) correspondant \u00e0 votre recherche.";
+        listEl.innerHTML = rooms.length
+          ? rooms.map(renderRoomCard).join("")
+          : emptyState("Aucune salle", "Assouplissez les filtres de recherche.");
+        initIcons(listEl);
+      }
+
+      function renderRoomCard(room) {
+        const st = roomStatusLabel(room.available, room.closed);
+        const equip = (room.equipment || [])
+          .slice(0, 4)
+          .map((e) => '<span class="tag tag-ok">' + escapeHtml(e) + "</span>")
+          .join("");
+        return (
+          '<article class="room-card-v2">' +
+          "<h3>" +
+          escapeHtml(room.name) +
+          "</h3>" +
+          '<p class="room-meta">' +
+          escapeHtml(room.id) +
+          " \u00b7 B\u00e2t. " +
+          escapeHtml(room.building || "\u2014") +
+          " \u00b7 " +
+          (room.capacity || "?") +
+          " places</p>" +
+          '<div class="room-tags">' +
+          equip +
+          '<span class="status-pill ' +
+          st.cls +
+          '">' +
+          st.text +
+          "</span></div>" +
+          '<div class="btn-group">' +
+          '<a class="btn btn-outline btn-sm" href="room.html?id=' +
+          encodeURIComponent(room.id) +
+          '">D\u00e9tails</a>' +
+          '<a class="btn btn-primary btn-sm" href="bookings.html?room=' +
+          encodeURIComponent(room.id) +
+          '">R\u00e9server</a></div></article>'
+        );
+      }
+
+      document.getElementById("btnSearch").addEventListener("click", load);
+      ["search", "building", "equip"].forEach((id) => {
+        document.getElementById(id).addEventListener("keydown", (e) => {
+          if (e.key === "Enter") load();
+        });
+      });
+      load();
+    });
+  </script>
+</body>
+</html>

@@ -1,38 +1,48 @@
 <!DOCTYPE html>
-<html>
-<head><title>Inscription</title></head>
-<body>
-    <h2>Inscription</h2>
-    <form id='registerForm'>
-        <input type='email' id='regEmail' placeholder='Email' required>
-        <input type='password' id='regPassword' placeholder='Mot de passe' required>
-        <button type='submit'>S'inscrire</button>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Inscription - SmartCampus</title>
+  <link rel="stylesheet" href="assets/css/app.css?v=30" />
+</head>
+<body class="auth-page">
+  <main class="auth-card">
+    <div class="auth-logo"><a href="index.html">Smart<span>Campus</span></a></div>
+    <h1>Inscription</h1>
+    <p class="lead">Adresse @ensa.ma Â· 8 caractÃ¨res minimum</p>
+    <div id="alert" hidden></div>
+    <form id="registerForm">
+      <label for="regEmail">E-mail</label>
+      <input id="regEmail" type="email" required placeholder="prenom.nom@ensa.ma" />
+      <label for="regPassword">Mot de passe</label>
+      <input id="regPassword" type="password" required minlength="8" />
+      <button class="btn btn-primary btn-block" type="submit">CrÃ©er mon compte</button>
     </form>
-    <p id='regError' style='color: red;'></p>
-    <script>
-        document.getElementById('registerForm').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const email = document.getElementById('regEmail').value;
-            const password = document.getElementById('regPassword').value;
-            const errorMsg = document.getElementById('regError');
-            try {
-                const response = await fetch('http://localhost:8080/api/auth/register', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email, password })
-                });
-                if (response.ok) {
-                    alert('Compte créé avec succès !');
-                    window.location.href = '/login';
-                } else if (response.status === 400) {
-                    errorMsg.textContent = 'Un compte existe déjà avec cet email.';
-                } else {
-                    errorMsg.textContent = 'Erreur lors de l\'inscription.';
-                }
-            } catch (err) {
-                errorMsg.textContent = 'Erreur de connexion au serveur.';
-            }
-        });
-    </script>
+    <p class="footer-links"><a href="login.html">DÃ©jÃ  inscrit ? Connexion</a></p>
+  </main>
+  <script src="assets/js/api-config.js?v=12"></script>
+  <script src="assets/js/app-shared.js?v=3"></script>
+  <script src="assets/js/api.js?v=20"></script>
+  <script>
+    document.getElementById("registerForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const alertEl = document.getElementById("alert");
+      const r = await apiPost(
+        "/api/auth/register",
+        {
+          email: document.getElementById("regEmail").value.trim(),
+          password: document.getElementById("regPassword").value,
+        },
+        false
+      );
+      if (r.ok) {
+        showAlert(alertEl, "Compte crÃ©Ã©. Redirectionâ€¦", "success");
+        setTimeout(() => (location.href = "login.html"), 1200);
+        return;
+      }
+      showAlert(alertEl, (r.data && r.data.message) || "Inscription impossible.", "error");
+    });
+  </script>
 </body>
 </html>

@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Guide - SmartCampus</title>
+  <link rel="stylesheet" href="assets/css/app.css?v=20" />
+</head>
+<body class="app-body">
+  <div id="root"></div>
+  <script src="assets/js/api-config.js?v=12"></script>
+  <script src="assets/js/app-shared.js?v=2"></script>
+  <script src="assets/js/app-metier.js?v=3"></script>
+  <script src="assets/js/api.js?v=20"></script>
+  <script>
+    mountApp("help", "Guide", "Services et aide du portail", (main) => {
+      main.innerHTML = renderGuidePage(getRole());
+    });
+  </script>
+</body>
+</html>

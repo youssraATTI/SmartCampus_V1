@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Profil - SmartCampus</title>
+  <link rel="stylesheet" href="assets/css/app.css?v=30" />
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+</head>
+<body class="app-body">
+  <div id="root"></div>
+  <script src="assets/js/api-config.js?v=12"></script>
+  <script src="assets/js/app-shared.js?v=3"></script>
+  <script src="assets/js/app-metier.js?v=4"></script>
+  <script src="assets/js/api.js?v=20"></script>
+  <script>
+    mountApp("profile", "Mon profil", "Informations du compte et sécurité", async (main) => {
+      main.innerHTML = `<div class="grid-2">
+        <div class="card" id="info">Chargement...</div>
+        <div class="card">
+          <h3 class="section-title">Changer le mot de passe</h3>
+          <div id="pwdAlert" hidden></div>
+          <form id="pwdForm">
+            <label>Mot de passe actuel</label>
+            <input id="cur" type="password" required autocomplete="current-password" />
+            <label>Nouveau (8 caract&egrave;res minimum)</label>
+            <input id="newp" type="password" minlength="8" required autocomplete="new-password" />
+            <button class="btn btn-primary btn-block" type="submit">Mettre &agrave; jour</button>
+          </form>
+        </div>
+      </div>
+      <div class="card">
+        <h3 class="section-title">Pr&eacute;f&eacute;rences</h3>
+        <div id="prefAlert" hidden></div>
+        <label class="check-row"><input type="checkbox" id="notifOn" checked /> Recevoir les notifications par e-mail et sur le portail</label>
+        <button class="btn btn-primary btn-sm" type="button" id="savePref">Enregistrer les pr&eacute;f&eacute;rences</button>
+      </div>`;
+
+      const r = await apiGet("/api/profile");
+      if (r.ok) {
+        document.getElementById("info").innerHTML = `
+          <h3>${escapeHtml(r.data.email)}</h3>
+          <p>Role : <strong>${escapeHtml(roleLabel(r.data.role))}</strong></p>
+          <p class="muted">Compte institutionnel ENSA Khouribga.</p>
+          <div class="btn-group" style="margin-top:16px">
+            <a class="btn btn-outline btn-sm" href="bookings.html">Mes r&eacute;servations</a>
+            <button class="btn btn-outline btn-sm" type="button" onclick="logout()">D&eacute;connexion</button>
+          </div>`;
+        if (r.data.notificationsEnabled === false) document.getElementById("notifOn").checked = false;
+      } else {
+        document.getElementById("info").innerHTML = emptyState("Profil", apiMessage(r));
+      }
+
+      document.getElementById("pwdForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const res = await apiPut("/api/profile/password", {
+          currentPassword: document.getElementById("cur").value,
+          newPassword: document.getElementById("newp").value,
+        });
+        showAlert(document.getElementById("pwdAlert"), apiMessage(res, "Mot de passe mis a jour."), res.ok ? "success" : "error");
+        if (res.ok) document.getElementById("pwdForm").reset();
+      });
+
+      document.getElementById("savePref").addEventListener("click", async () => {
+        const res = await apiPut("/api/profile", { notificationsEnabled: document.getElementById("notifOn").checked });
+        showAlert(
+          document.getElementById("prefAlert"),
+          res.ok ? "Préférences enregistrées." : apiMessage(res, "Enregistrement impossible pour le moment."),
+          res.ok ? "success" : res.status === 404 ? "info" : "error"
+        );
+      });
+    });
+  </script>
+</body>
+</html>
