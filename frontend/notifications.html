@@ -4,19 +4,56 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Notifications - SmartCampus</title>
-  <link rel="stylesheet" href="assets/css/app.css?v=6" />
+  <link rel="stylesheet" href="assets/css/app.css?v=30" />
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
 </head>
 <body class="app-body">
   <div id="root"></div>
-  <script src="assets/js/api.js?v=6"></script>
+  <script src="assets/js/api-config.js?v=12"></script>
+  <script src="assets/js/app-shared.js?v=3"></script>
+  <script src="assets/js/app-metier.js?v=4"></script>
+  <script src="assets/js/api.js?v=20"></script>
   <script>
-    mountApp("notif", "Notifications", "Messages lies a vos reservations et au campus", async (main) => {
-      main.innerHTML = `<div class="card" id="list">Chargement...</div>`;
-      const r = await apiGet("/api/profile/notifications");
-      const list = document.getElementById("list");
-      if (!r.ok) { list.textContent = r.data.message; return; }
-      const items = r.data.items || [];
-      list.innerHTML = items.length ? items.map((n) => `<div class="room-card" style="margin-bottom:12px"><strong>${n.subject}</strong><p class="muted">${n.at}</p><p>${n.body}</p></div>`).join("") : "<p class='muted'>Aucune notification. Faites une reservation pour en recevoir une.</p>";
+    mountApp("notif", "Notifications", "Confirmations, rappels et messages du campus", async (main) => {
+      main.innerHTML = `<div class="card">
+        <h3 class="section-title">
+          Boite de reception
+          <button class="btn btn-outline btn-sm" type="button" id="markAll">Tout marquer lu</button>
+        </h3>
+        <div id="list" class="muted">Chargement...</div>
+      </div>`;
+
+      async function load() {
+        const list = document.getElementById("list");
+        const r = await apiGet("/api/profile/notifications");
+        if (!r.ok) {
+          list.innerHTML = emptyState("Notifications", apiMessage(r));
+          return;
+        }
+        const items = r.data.items || [];
+        window.__scNotifUnread = items.filter((n) => n.read === false || n.unread === true).length;
+        if (r.data.unreadCount != null) window.__scNotifUnread = r.data.unreadCount;
+        list.innerHTML = items.length
+          ? items
+              .map((n) => {
+                const unread = n.read === false || n.unread === true;
+                return `<div class="room-card" style="margin-bottom:12px;${unread ? "border-left:4px solid var(--primary)" : ""}">
+            <strong>${escapeHtml(n.subject)}</strong>
+            ${unread ? '<span class="tag tag-wait">Nouveau</span>' : ""}
+            <p class="muted">${escapeHtml(n.at || "")}</p>
+            <p>${escapeHtml(n.body)}</p></div>`;
+              })
+              .join("")
+          : emptyState("Aucune notification", "Reservez une salle ou demandez une validation pour en recevoir.");
+      }
+
+      document.getElementById("markAll").addEventListener("click", async () => {
+        const r = await apiPost("/api/profile/notifications/read-all", {}, true);
+        if (!r.ok && r.status !== 404) alert(apiMessage(r));
+        await refreshNotifUnread();
+        load();
+      });
+      await load();
     });
   </script>
 </body>

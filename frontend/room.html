@@ -4,28 +4,63 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Fiche salle - SmartCampus</title>
-  <link rel="stylesheet" href="assets/css/app.css?v=6" />
+  <link rel="stylesheet" href="assets/css/app.css?v=30" />
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
 </head>
 <body class="app-body">
   <div id="root"></div>
-  <script src="assets/js/api.js?v=6"></script>
+  <script src="assets/js/api-config.js?v=12"></script>
+  <script src="assets/js/app-shared.js?v=3"></script>
+  <script src="assets/js/app-metier.js?v=4"></script>
+  <script src="assets/js/api.js?v=20"></script>
   <script>
-    mountApp("rooms", "Fiche salle", "Informations detaillees et lien de reservation", async (main) => {
+    mountApp("rooms", "Fiche salle", "Détails, équipements et réservation", async (main) => {
       const id = new URLSearchParams(location.search).get("id");
-      main.innerHTML = `<div class="card"><div id="alert" hidden></div><div id="detail" class="muted">Chargement...</div></div>`;
-      if (!id) { showAlert(document.getElementById("alert"), "Salle non precisee.", "error"); return; }
+      main.innerHTML =
+        breadcrumb([
+          { href: "rooms.html", label: "Salles" },
+          { label: id || "?" },
+        ]) +
+        `<div class="card"><div id="alert" hidden></div><div id="detail" class="muted">Chargement...</div></div>
+         <div class="card"><h3 class="section-title">Creneaux a venir (meme salle)</h3><div id="slots" class="muted">—</div></div>`;
+      if (!id) {
+        showAlert(document.getElementById("alert"), "Identifiant manquant.", "error");
+        return;
+      }
       const r = await apiGet("/api/rooms/" + encodeURIComponent(id));
-      if (!r.ok) { showAlert(document.getElementById("alert"), r.data.message, "error"); document.getElementById("detail").textContent = ""; return; }
+      if (!r.ok) {
+        showAlert(document.getElementById("alert"), apiMessage(r), "error");
+        document.getElementById("detail").innerHTML = "";
+        return;
+      }
       const room = r.data;
-      const equip = (room.equipment || []).map((e) => `<span class="tag tag-ok">${e}</span>`).join(" ");
-      let extra = room.manager ? `<p><strong>Responsable :</strong> ${room.manager}</p><p><strong>Regles :</strong> ${room.bookingRules || "-"}</p>` : "";
+      const equip = (room.equipment || []).map((e) => `<span class="tag tag-ok">${escapeHtml(e)}</span>`).join(" ");
       document.getElementById("detail").innerHTML = `
-        <h2>${room.name}</h2>
-        <p class="muted">${room.id} · ${room.building} · Etage ${room.floor}</p>
+        <h2>${escapeHtml(room.name)}</h2>
+        <p class="muted">${escapeHtml(room.id)} · ${escapeHtml(room.building)} · Etage ${room.floor ?? "—"}</p>
         <p>Capacite : <strong>${room.capacity}</strong></p>
-        <p>Equipements : ${equip || "-"}</p>
-        ${extra}
-        <a class="btn btn-primary" href="bookings.html?room=${encodeURIComponent(room.id)}">Reserver cette salle</a>`;
+        <p>${room.available ? '<span class="tag tag-ok">Ouverte</span>' : '<span class="tag tag-busy">Fermee</span>'}</p>
+        <p>Equipements : ${equip || "—"}</p>
+        ${room.manager ? `<p><strong>Responsable :</strong> ${escapeHtml(room.manager)}</p>` : ""}
+        ${room.bookingRules ? `<p><strong>Regles :</strong> ${escapeHtml(room.bookingRules)}</p>` : ""}
+        <a class="btn btn-primary" href="bookings.html?room=${encodeURIComponent(room.id)}">Reserver</a>`;
+
+      const bk = await apiGet("/api/bookings?period=upcoming");
+      const slots = document.getElementById("slots");
+      if (bk.ok) {
+        const same = (bk.data.bookings || []).filter((b) => b.roomId === id && b.status !== "CANCELLED").slice(0, 8);
+        slots.innerHTML = same.length
+          ? same
+              .map(
+                (b) => `<div class="room-card" style="padding:10px;margin-bottom:8px">
+              <span class="tag ${bookingStatusClass(b.status)}">${bookingStatusLabel(b.status)}</span>
+              ${formatDateTime(b.start)} → ${formatDateTime(b.end)}</div>`
+              )
+              .join("")
+          : emptyState("Libre", "Aucun creneau affiche pour cette salle.");
+      } else {
+        slots.innerHTML = emptyState("Planning", "Aucun créneau à afficher pour le moment.");
+      }
     });
   </script>
 </body>

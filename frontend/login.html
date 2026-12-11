@@ -4,43 +4,35 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Connexion - SmartCampus</title>
-  <link rel="stylesheet" href="assets/css/app.css?v=6" />
+  <link rel="stylesheet" href="assets/css/app.css?v=54" />
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js" defer></script>
 </head>
 <body class="auth-page">
-  <div class="auth-card">
-    <div class="auth-brand">
-      <div class="logo">Smart<span>Campus</span></div>
-      <p>ENSA Khouribga — salles, reservations et administration campus</p>
-    </div>
+  <main class="auth-card">
+    <div class="auth-logo"><a href="index.html">Smart<span>Campus</span></a></div>
+    <h1>Connexion</h1>
+    <p class="lead">Compte institutionnel @ensa.ma</p>
     <div id="alert" hidden class="alert alert-error"></div>
-    <form id="loginForm">
-      <label for="email">E-mail institutionnel</label>
-      <input id="email" type="email" required placeholder="vous@ensa.ma" autocomplete="username" />
+    <form id="loginForm" novalidate>
+      <label for="email">E-mail</label>
+      <input id="email" type="email" required placeholder="prenom.nom@ensa.ma" autocomplete="username" />
       <label for="password">Mot de passe</label>
-      <input id="password" type="password" required autocomplete="current-password" />
-      <button class="btn btn-primary btn-block" type="submit">Se connecter</button>
+      <div class="input-password">
+        <input id="password" type="password" required autocomplete="current-password" />
+        <button type="button" id="togglePwd" aria-label="Afficher le mot de passe"><i data-lucide="eye"></i></button>
+      </div>
+      <label class="check-row"><input type="checkbox" id="remember" /> Se souvenir de moi</label>
+      <button id="loginBtn" class="btn btn-primary btn-block" type="submit">Se connecter</button>
     </form>
     <p class="footer-links">
-      <a href="register.html">Creer un compte</a> · <a href="forgot-password.html">Mot de passe oublie</a>
+      <a href="register.html">Creer un compte</a> &middot;
+      <a href="forgot-password.html">Mot de passe oublie</a> &middot;
+      <a href="index.html#contact">Contact</a>
     </p>
-  </div>
-  <script src="assets/js/api.js?v=6"></script>
-  <script>
-    async function doLogin(email, password) {
-      const alertEl = document.getElementById("alert");
-      const r = await apiPost("/api/auth/login", { email, password }, false);
-      if (r.ok && r.data.token) {
-        setSession(r.data.token, r.data.role, email);
-        location.href = "dashboard.html";
-        return;
-      }
-      const msg = (r.data && r.data.message) || "E-mail ou mot de passe incorrect. Verifiez que RUN-API.ps1 tourne (port 8080).";
-      showAlert(alertEl, msg, "error");
-    }
-    document.getElementById("loginForm").addEventListener("submit", (e) => {
-      e.preventDefault();
-      doLogin(document.getElementById("email").value.trim(), document.getElementById("password").value);
-    });
-  </script>
+  </main>
+  <script src="assets/js/api-config.js?v=12"></script>
+  <script src="assets/js/app-shared.js?v=4"></script>
+  <script src="assets/js/api.js?v=20"></script>
+  <script src="assets/js/login-page.js?v=2"></script>
 </body>
 </html>

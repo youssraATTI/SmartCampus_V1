@@ -111,7 +111,7 @@ class SamiraSprint456Test {
     mockMvc
         .perform(get("/api/profile/notifications").header("Authorization", "Bearer " + student))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.items[*].subject", hasItem("Rappel reservation (SC-62)")));
+        .andExpect(jsonPath("$.items[*].subject", hasItem("Rappel reservation")));
   }
 
   @Test

@@ -83,7 +83,13 @@ public class BookingController {
     }
     BookingService.Result result =
         bookingService.create(
-            claims.email(), claims.role(), body.roomId(), body.start(), body.end(), body.recurring());
+            claims.email(),
+            claims.role(),
+            body.roomId(),
+            body.start(),
+            body.end(),
+            body.recurring(),
+            body.assigneeEmail());
     if (result.conflict()) {
       audit.log("BOOKING_CONFLICT", claims.email(), body.roomId());
       return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", result.message()));
@@ -91,17 +97,18 @@ public class BookingController {
     if (!result.success()) {
       return ResponseEntity.badRequest().body(Map.of("message", result.message()));
     }
+    String notified =
+        result.data().isEmpty() ? claims.email() : result.data().get(0).userEmail();
+    notifications.notify(notified, "Reservation enregistree", "Salle " + body.roomId() + " " + body.start());
     notifications.notify(
-        claims.email(), "Reservation enregistree", "Salle " + body.roomId() + " " + body.start());
-    notifications.notify(
-        claims.email(),
-        "Rappel reservation (SC-62)",
+        notified,
+        "Rappel reservation",
         "Votre creneau en salle "
             + body.roomId()
             + " commence le "
             + body.start()
             + ". Presentez-vous a l'heure au batiment concerne.");
-    audit.log("BOOKING_CREATE", claims.email(), body.roomId());
+    audit.log("BOOKING_CREATE", claims.email(), body.roomId() + " pour " + notified);
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(Map.of("message", "Reservation creee.", "bookings", result.data()));
   }
@@ -154,5 +161,5 @@ public class BookingController {
     return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", "Acces refuse."));
   }
 
-  public record CreateBooking(String roomId, String start, String end, boolean recurring) {}
+  public record CreateBooking(String roomId, String start, String end, boolean recurring, String assigneeEmail) {}
 }

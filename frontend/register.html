@@ -4,30 +4,26 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Inscription - SmartCampus</title>
-  <link rel="stylesheet" href="/assets/css/app.css" />
-  <link rel="stylesheet" href="assets/css/app.css" />
+  <link rel="stylesheet" href="assets/css/app.css?v=30" />
 </head>
 <body class="auth-page">
-  <div class="auth-shell">
-    <aside class="auth-hero">
-      <div class="logo">Smart<span>Campus</span></div>
-      <p>Rejoignez le portail avec votre e-mail institutionnel.</p>
-    </aside>
-    <main class="auth-panel">
-      <h1>Inscription</h1>
-      <p class="lead">Adresse @ensa.ma obligatoire, mot de passe de 8 caracteres minimum.</p>
-      <div id="alert" hidden></div>
-      <form id="registerForm">
-        <label for="regEmail">E-mail</label>
-        <input id="regEmail" type="email" required />
-        <label for="regPassword">Mot de passe</label>
-        <input id="regPassword" type="password" required minlength="8" />
-        <button class="btn btn-primary" type="submit">Creer mon compte</button>
-      </form>
-      <p class="footer-links"><a href="login.html">Deja inscrit ? Connexion</a></p>
-    </main>
-  </div>
-  <script src="assets/js/api.js?v=6"></script>
+  <main class="auth-card">
+    <div class="auth-logo"><a href="index.html">Smart<span>Campus</span></a></div>
+    <h1>Inscription</h1>
+    <p class="lead">Adresse @ensa.ma · 8 caractères minimum</p>
+    <div id="alert" hidden></div>
+    <form id="registerForm">
+      <label for="regEmail">E-mail</label>
+      <input id="regEmail" type="email" required placeholder="prenom.nom@ensa.ma" />
+      <label for="regPassword">Mot de passe</label>
+      <input id="regPassword" type="password" required minlength="8" />
+      <button class="btn btn-primary btn-block" type="submit">Créer mon compte</button>
+    </form>
+    <p class="footer-links"><a href="login.html">Déjà inscrit ? Connexion</a></p>
+  </main>
+  <script src="assets/js/api-config.js?v=12"></script>
+  <script src="assets/js/app-shared.js?v=3"></script>
+  <script src="assets/js/api.js?v=20"></script>
   <script>
     document.getElementById("registerForm").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -41,7 +37,7 @@
         false
       );
       if (r.ok) {
-        showAlert(alertEl, "Compte cree. Redirection...", "success");
+        showAlert(alertEl, "Compte créé. Redirection…", "success");
         setTimeout(() => (location.href = "login.html"), 1200);
         return;
       }

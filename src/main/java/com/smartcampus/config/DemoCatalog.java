@@ -14,9 +14,6 @@ public final class DemoCatalog {
     login.registerUser("samira.bennani@ensa.ma", "Samira2026!", "ETUDIANT");
     login.registerUser("youssra.atti@ensa.ma", "Youssra2026!", "PERSONNEL");
     login.registerUser("dr.elamine.hajji@ensa.ma", "Prof2026!", "PROFESSEUR");
-    login.registerUser("etudiant@ensa.ma", "motdepasse123", "ETUDIANT");
-    login.registerUser("prof@ensa.ma", "prof12345", "PROFESSEUR");
-    login.registerUser("personnel@ensa.ma", "personnel12345", "PERSONNEL");
   }
 
   public static List<Room> rooms() {

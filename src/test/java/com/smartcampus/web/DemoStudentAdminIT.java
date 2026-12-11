@@ -51,7 +51,7 @@ class DemoStudentAdminIT {
   @Order(1)
   @DisplayName("Etudiant connexion et accueil")
   void studentLoginAndHome() throws Exception {
-    studentToken = login("etudiant@ensa.ma", "motdepasse123");
+    studentToken = login("samira.bennani@ensa.ma", "Samira2026!");
     mockMvc
         .perform(get("/api/student/home").header("Authorization", "Bearer " + studentToken))
         .andExpect(status().isOk())
@@ -62,7 +62,7 @@ class DemoStudentAdminIT {
   @Order(2)
   @DisplayName("Etudiant salles et B-LAB1")
   void studentRooms() throws Exception {
-    if (studentToken == null) studentToken = login("etudiant@ensa.ma", "motdepasse123");
+    if (studentToken == null) studentToken = login("samira.bennani@ensa.ma", "Samira2026!");
     mockMvc
         .perform(
             get("/api/rooms?availableOnly=true&building=Batiment B")
@@ -80,7 +80,7 @@ class DemoStudentAdminIT {
   @Order(3)
   @DisplayName("Etudiant reservation AMPHI-A")
   void studentBooking() throws Exception {
-    if (studentToken == null) studentToken = login("etudiant@ensa.ma", "motdepasse123");
+    if (studentToken == null) studentToken = login("samira.bennani@ensa.ma", "Samira2026!");
     LocalDateTime start = LocalDateTime.now().plusDays(2).withHour(14).withMinute(0).withSecond(0);
     LocalDateTime end = start.plusHours(2);
     DateTimeFormatter fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
@@ -107,11 +107,11 @@ class DemoStudentAdminIT {
   @Order(4)
   @DisplayName("Etudiant profil et admin refuse")
   void studentProfileAndNoAdmin() throws Exception {
-    if (studentToken == null) studentToken = login("etudiant@ensa.ma", "motdepasse123");
+    if (studentToken == null) studentToken = login("samira.bennani@ensa.ma", "Samira2026!");
     mockMvc
         .perform(get("/api/profile").header("Authorization", "Bearer " + studentToken))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.email").value("etudiant@ensa.ma"));
+        .andExpect(jsonPath("$.email").value("samira.bennani@ensa.ma"));
     mockMvc
         .perform(get("/api/admin/dashboard").header("Authorization", "Bearer " + studentToken))
         .andExpect(status().isForbidden());

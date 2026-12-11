@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" role="img" aria-label="SmartCampus">
+  <rect width="40" height="40" rx="10" fill="#2563EB"/>
+  <path d="M10 14h8v2.5H13v9H10V14zm12 0h3v11.5h-3V14zm-5 5.5h8v2.5h-8v-2.5z" fill="#fff"/>
+  <circle cx="30" cy="12" r="4" fill="#93C5FD"/>
+</svg>

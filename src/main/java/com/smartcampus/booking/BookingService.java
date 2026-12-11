@@ -2,6 +2,7 @@ package com.smartcampus.booking;
 
 import com.smartcampus.auth.UserRole;
 import com.smartcampus.room.RoomService;
+import com.smartcampus.service.LoginService;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -20,10 +21,12 @@ import java.util.concurrent.ConcurrentHashMap;
 public class BookingService {
 
   private final RoomService roomService;
+  private final LoginService loginService;
   private final Map<String, Reservation> store = new ConcurrentHashMap<>();
 
-  public BookingService(RoomService roomService) {
+  public BookingService(RoomService roomService, LoginService loginService) {
     this.roomService = roomService;
+    this.loginService = loginService;
   }
 
   public void clearAll() {
@@ -57,12 +60,21 @@ public class BookingService {
   }
 
   public Result create(
-      String userEmail,
+      String actorEmail,
       UserRole role,
       String roomId,
       String start,
       String end,
-      boolean recurring) {
+      boolean recurring,
+      String assigneeEmail) {
+    String beneficiary = resolveBeneficiary(actorEmail, role, assigneeEmail);
+    if (beneficiary == null) {
+      if (role == UserRole.ADMIN) {
+        return Result.bad("Indiquez l'e-mail de l'utilisateur concerne (@ensa.ma).");
+      }
+      return Result.bad("Utilisateur inconnu ou e-mail invalide.");
+    }
+    String userEmail = beneficiary;
     if (roomService.findById(roomId).isEmpty()) {
       return Result.bad("Salle introuvable.");
     }
@@ -82,7 +94,8 @@ public class BookingService {
       return Result.conflict("Conflit : la salle est deja reservee sur ce creneau (SC-57).");
     }
     List<Reservation> created = new ArrayList<>();
-    created.add(save(userEmail, rid, startDt, endDt, recurring, role));
+    String status = bookingStatusFor(role, actorEmail, userEmail);
+    created.add(save(userEmail, rid, startDt, endDt, recurring, status));
     if (recurring && role == UserRole.PROFESSEUR) {
       for (int i = 1; i < 4; i++) {
         LocalDateTime rs = startDt.plusWeeks(i);
@@ -90,15 +103,47 @@ public class BookingService {
         if (hasOverlap(rid, rs, re, null)) {
           return Result.conflict("Conflit sur une occurrence recurrente (semaine +" + i + ").");
         }
-        created.add(save(userEmail, rid, rs, re, true, role));
+        created.add(save(userEmail, rid, rs, re, true, status));
       }
     }
     return Result.ok(created);
   }
 
+  private String resolveBeneficiary(String actorEmail, UserRole role, String assigneeEmail) {
+    String actor = normalizeEmail(actorEmail);
+    if (role == UserRole.ADMIN) {
+      if (assigneeEmail == null || assigneeEmail.isBlank()) {
+        return null;
+      }
+      String target = normalizeEmail(assigneeEmail);
+      if (!loginService.userExists(target)) {
+        return null;
+      }
+      return target;
+    }
+    if (role == UserRole.PERSONNEL && assigneeEmail != null && !assigneeEmail.isBlank()) {
+      String target = normalizeEmail(assigneeEmail);
+      if (!loginService.userExists(target)) {
+        return null;
+      }
+      return target;
+    }
+    return actor;
+  }
+
+  private static String bookingStatusFor(UserRole actorRole, String actorEmail, String beneficiaryEmail) {
+    if (actorRole == UserRole.ETUDIANT && beneficiaryEmail.equalsIgnoreCase(actorEmail)) {
+      return "PENDING";
+    }
+    return "CONFIRMED";
+  }
+
+  private static String normalizeEmail(String email) {
+    return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
+  }
+
   private Reservation save(
-      String userEmail, String roomId, LocalDateTime start, LocalDateTime end, boolean recurring, UserRole role) {
-    String status = role == UserRole.ETUDIANT ? "PENDING" : "CONFIRMED";
+      String userEmail, String roomId, LocalDateTime start, LocalDateTime end, boolean recurring, String status) {
     Reservation r =
         new Reservation(
             UUID.randomUUID().toString(),
@@ -154,8 +199,8 @@ public class BookingService {
   }
 
   public Result validate(String id, UserRole role) {
-    if (role != UserRole.PROFESSEUR && role != UserRole.ADMIN) {
-      return Result.forbidden("Validation reservee aux professeurs et administrateurs.");
+    if (role != UserRole.ADMIN) {
+      return Result.forbidden("Validation reservee a l'administration.");
     }
     Reservation r = store.get(id);
     if (r == null) {
@@ -195,12 +240,8 @@ public class BookingService {
       if (role == UserRole.ETUDIANT && !r.userEmail().equalsIgnoreCase(userEmail)) {
         continue;
       }
-      if (role == UserRole.PROFESSEUR) {
-        boolean own = r.userEmail().equalsIgnoreCase(userEmail);
-        boolean pendingFromStudent = "PENDING".equals(r.status()) && !own;
-        if (!own && !pendingFromStudent) {
-          continue;
-        }
+      if (role == UserRole.PROFESSEUR && !r.userEmail().equalsIgnoreCase(userEmail)) {
+        continue;
       }
       if (!matchesHistoryFilter(r, period, now)) {
         continue;

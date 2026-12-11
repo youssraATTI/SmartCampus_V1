@@ -80,6 +80,21 @@ public class AdminController {
     return ResponseEntity.ok(Map.of("users", loginService.listUsersBrief()));
   }
 
+  /** Annuaire campus pour affectation de réservation (admin + personnel). */
+  @GetMapping("/directory")
+  public ResponseEntity<?> campusDirectory(
+      @RequestHeader(value = "Authorization", required = false) String auth) {
+    var claims = jwtAuth.parseBearer(auth);
+    if (claims == null) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("message", "Authentification requise."));
+    }
+    if (!roleAccess.canAccess(claims.role(), "admin")
+        && !roleAccess.canAccess(claims.role(), "personnel")) {
+      return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", "Acces refuse."));
+    }
+    return ResponseEntity.ok(Map.of("users", loginService.listUsersBrief()));
+  }
+
   @PostMapping("/users/unlock")
   public ResponseEntity<?> unlock(
       @RequestHeader(value = "Authorization", required = false) String auth, @RequestBody Map<String, String> body) {
