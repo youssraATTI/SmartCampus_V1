@@ -3,61 +3,28 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Accueil - SmartCampus</title>
-  <link rel="stylesheet" href="assets/css/app.css?v=7" />
+  <title>Tableau de bord - SmartCampus</title>
+  <link rel="stylesheet" href="assets/css/app.css?v=30" />
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
 </head>
 <body class="app-body">
   <div id="root"></div>
-  <script src="assets/js/api.js?v=7"></script>
+  <script src="assets/js/api-config.js?v=12"></script>
+  <script src="assets/js/app-shared.js?v=3"></script>
+  <script src="assets/js/app-metier.js?v=4"></script>
+  <script src="assets/js/api.js?v=20"></script>
+  <script src="assets/js/app-dashboard.js?v=1"></script>
   <script>
-    mountApp("dashboard", "Tableau de bord", "Portail ENSA Khouribga — " + roleLabel(getRole()), (main) => {
-      main.innerHTML = `<div id="apiBox" class="card"><p class="muted">Chargement...</p></div>
-        <div class="grid-2" id="tiles"></div>`;
-      const role = getRole();
-      const welcome = {
-        ETUDIANT: "Consultez les salles disponibles et suivez vos reservations.",
-        PROFESSEUR: "Validez les demandes des etudiants et gerez vos creneaux.",
-        PERSONNEL: "Supervisez les salles et l'occupation du campus.",
-        ADMIN: "Pilotez les comptes, les salles et les reservations en attente.",
-      };
-      const tiles = document.getElementById("tiles");
-      const list = [
-        { t: "Consulter les salles", d: "Capacite, batiment, disponibilite", h: "rooms.html" },
-        { t: "Mes reservations", d: "Planifier, annuler ou confirmer", h: "bookings.html" },
-      ];
-      if (canManageRooms()) list.push({ t: "Gestion des salles", d: "Ajouter, modifier ou fermer une salle", h: "manage-rooms.html" });
-      if (canAdmin()) list.push({ t: "Administration", d: "Utilisateurs, audit et statistiques", h: "admin.html" });
-      list.push({ t: "Mon profil", d: "Compte et mot de passe", h: "profile.html" });
-      tiles.innerHTML = list.map((x) => `<div class="room-card"><h3>${x.t}</h3><p class="muted">${x.d}</p><a class="btn btn-primary btn-sm" href="${x.h}">Ouvrir</a></div>`).join("");
-
-      (async () => {
-        const box = document.getElementById("apiBox");
-        let path = "/api/student/home";
-        if (role === "PROFESSEUR") path = "/api/professor/courses";
-        if (role === "PERSONNEL") path = "/api/admin/occupancy";
-        if (role === "ADMIN") path = "/api/admin/dashboard";
-        const r = await apiGet(path);
-        if (!r.ok) {
-          box.innerHTML = `<div class="alert alert-error">${(r.data && r.data.message) || "Service indisponible — verifiez que l'API tourne (port 8080)."}</div>`;
-          return;
-        }
-        if (role === "ADMIN") {
-          box.innerHTML = `<div class="alert alert-success" style="margin-bottom:16px">${welcome.ADMIN}</div>
-            <div class="grid-4">
-            <div class="stat-card"><h3>${r.data.users}</h3><p>Utilisateurs</p></div>
-            <div class="stat-card"><h3>${r.data.rooms}</h3><p>Salles</p></div>
-            <div class="stat-card"><h3>${r.data.activeBookings}</h3><p>Reservations</p></div>
-            <div class="stat-card"><h3>${r.data.auditEvents}</h3><p>Journal audit</p></div></div>
-            <p style="margin-top:14px"><a class="btn btn-primary btn-sm" href="bookings.html">Reservations en attente</a></p>`;
-        } else if (role === "PERSONNEL") {
-          box.innerHTML = `<div class="alert alert-success">${welcome.PERSONNEL} <strong>${r.data.total}</strong> reservation(s) active(s) sur le campus.</div>`;
-        } else if (role === "PROFESSEUR") {
-          box.innerHTML = `<div class="alert alert-success">${welcome.PROFESSEUR}</div>`;
-        } else {
-          box.innerHTML = `<div class="alert alert-success">${welcome.ETUDIANT}</div>`;
-        }
-      })();
-    });
+    const role = localStorage.getItem("role");
+    const dashTitle =
+      role === "ADMIN"
+        ? "Vue d\u2019ensemble"
+        : role === "PERSONNEL"
+          ? "Tableau de bord"
+          : "Tableau de bord";
+    mountApp("dashboard", dashTitle, "Aper\u00e7u de votre activit\u00e9 sur le campus", (main) =>
+      renderRoleDashboard(main)
+    );
   </script>
 </body>
 </html>

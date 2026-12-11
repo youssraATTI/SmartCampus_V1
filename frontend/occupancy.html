@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Occupation campus - SmartCampus</title>
+  <link rel="stylesheet" href="assets/css/app.css?v=30" />
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+</head>
+<body class="app-body">
+  <div id="root"></div>
+  <script src="assets/js/api-config.js?v=12"></script>
+  <script src="assets/js/app-shared.js?v=3"></script>
+  <script src="assets/js/api.js?v=20"></script>
+  <script>
+    if (!requireAuth()) throw new Error("auth");
+    if (!guardRoles(["PERSONNEL", "ADMIN"])) throw new Error("role");
+    mountApp("occupancy", "Occupation du campus", "Réservations actives par bâtiment et par salle", async (main) => {
+      main.innerHTML = `<div id="alert" hidden></div>
+        <div class="grid-4" id="kpis"></div>
+        <div class="grid-2">
+          <div class="card"><h3 class="section-title">Par batiment</h3><div id="byBuilding">${emptyState("Chargement", "")}</div></div>
+          <div class="card"><h3 class="section-title">Par salle</h3><div id="byRoom">${emptyState("Chargement", "")}</div></div>
+        </div>
+        <div class="card"><h3 class="section-title">Salles fermees</h3><div id="closed" class="muted">—</div></div>`;
+
+      const alertEl = document.getElementById("alert");
+      const r = await apiGet("/api/admin/occupancy");
+      if (!r.ok) {
+        showAlert(alertEl, apiMessage(r, "Les statistiques ne sont pas disponibles pour le moment."), "error");
+        return;
+      }
+      const total = r.data.totalActiveBookings ?? r.data.total ?? 0;
+      const rooms = r.data.totalRooms ?? "—";
+      document.getElementById("kpis").innerHTML = `
+        <div class="stat-card"><h3>${total}</h3><p>Reservations actives</p></div>
+        <div class="stat-card"><h3>${rooms}</h3><p>Salles catalogue</p></div>
+        <div class="stat-card"><h3>${Object.keys(r.data.byBuilding || {}).length}</h3><p>Batiments</p></div>
+        <div class="stat-card"><h3>${Object.keys(r.data.byRoom || {}).length}</h3><p>Salles occupees</p></div>`;
+
+      function tableFrom(obj, col1, col2) {
+        const rows = Object.entries(obj || {});
+        if (!rows.length) return emptyState("Aucune donnee", "Aucune reservation active pour ce critere.");
+        return `<table class="data"><tr><th>${col1}</th><th>${col2}</th></tr>` +
+          rows.map(([k, v]) => `<tr><td>${escapeHtml(k)}</td><td>${escapeHtml(String(v))}</td></tr>`).join("") +
+          "</table>";
+      }
+      document.getElementById("byBuilding").innerHTML = tableFrom(r.data.byBuilding, "Batiment", "Reservations");
+      document.getElementById("byRoom").innerHTML = tableFrom(r.data.byRoom, "Salle", "Actives");
+
+      const roomsRes = await apiGet("/api/rooms?availableOnly=false");
+      if (roomsRes.ok) {
+        const closed = (roomsRes.data.rooms || []).filter((x) => !x.available);
+        document.getElementById("closed").innerHTML = closed.length
+          ? closed.map((x) => `<span class="tag tag-busy" style="margin:4px">${escapeHtml(x.id)} — ${escapeHtml(x.name)}</span>`).join(" ")
+          : "<span class='tag tag-ok'>Toutes les salles sont ouvertes</span>";
+      }
+    });
+  </script>
+</body>
+</html>

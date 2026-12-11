@@ -32,7 +32,7 @@ class AuthControllerIT {
   }
 
   @Test
-  void adminDashboard_studentGets403() throws Exception {
+  void adminAccessCheck_studentGets403() throws Exception {
     String body =
         mockMvc
             .perform(
@@ -45,12 +45,12 @@ class AuthControllerIT {
     String token = JsonPath.read(body, "$.token");
 
     mockMvc
-        .perform(get("/api/admin/dashboard").header("Authorization", "Bearer " + token))
+        .perform(get("/api/admin/access-check").header("Authorization", "Bearer " + token))
         .andExpect(status().isForbidden());
   }
 
   @Test
-  void adminDashboard_adminGets200() throws Exception {
+  void adminAccessCheck_adminGets200() throws Exception {
     String body =
         mockMvc
             .perform(
@@ -63,8 +63,13 @@ class AuthControllerIT {
     String token = JsonPath.read(body, "$.token");
 
     mockMvc
-        .perform(get("/api/admin/dashboard").header("Authorization", "Bearer " + token))
+        .perform(get("/api/admin/access-check").header("Authorization", "Bearer " + token))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.resource").value("admin"));
+
+    mockMvc
+        .perform(get("/api/admin/dashboard").header("Authorization", "Bearer " + token))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.users").isNumber());
   }
 }

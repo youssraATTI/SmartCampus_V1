@@ -3,14 +3,242 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>SmartCampus</title>
-  <script>
-    if (localStorage.getItem("token")) {
-      location.href = "dashboard.html";
-    } else {
-      location.href = "login.html";
-    }
-  </script>
+  <meta name="description" content="SmartCampus — plateforme ENSA Khouribga pour la réservation et la gestion des salles." />
+  <title>SmartCampus — ENSA Khouribga</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/css/app.css?v=53" />
+  <meta http-equiv="Cache-Control" content="no-cache" />
+  <style>
+    :root { --ensa-navy: #003366; --ensa-red: #e30613; }
+    body.home-page { background: #fff; }
+    body.home-page .btn-primary { background: var(--ensa-red) !important; border-color: var(--ensa-red) !important; }
+    body.home-page .home-hl { color: var(--ensa-red) !important; }
+    body.home-page .home-hero { border-bottom: 3px solid var(--ensa-red); background: #fff; padding-top: 6rem; }
+    body.home-page .home-stats { background: var(--ensa-navy); color: #fff; }
+    body.home-page h1 { color: var(--ensa-navy); }
+    .logo-ensa-img--nav { height: 76px; width: auto; max-width: min(300px, 55vw); object-fit: contain; }
+    .logo-ensa--fallback .logo-ensa-img { display: none; }
+    .logo-ensa-text { display: none; }
+  </style>
+  <link rel="icon" href="assets/images/logo-smartcampus.svg" type="image/svg+xml" />
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js" defer></script>
 </head>
-<body></body>
+<body class="landing home-page">
+  <script>
+    (function () {
+      var params = new URLSearchParams(location.search);
+      if (params.get("public") === "1" || params.get("accueil") === "1") {
+        sessionStorage.setItem("sc_preview_home", "1");
+      }
+    })();
+  </script>
+
+  <header class="landing-nav" id="site-nav">
+    <div class="landing-brand-group">
+      <a href="index.html" class="logo-ensa-link" aria-label="ENSA Khouribga">
+        <div class="logo-ensa" id="ensa-logo">
+          <img class="logo-ensa-img logo-ensa-img--nav" src="assets/images/logo-ensa.png?v=2" alt="Logo ENSA Khouribga" width="300" height="76" decoding="async" />
+          <div class="logo-ensa-text"><strong>ENSA</strong><span>Khouribga · USMS</span></div>
+        </div>
+      </a>
+    </div>
+    <nav class="landing-links" aria-label="Navigation principale">
+      <a href="#accueil">Accueil</a>
+      <a href="#fonctionnalites">Fonctionnalités</a>
+      <a href="#parcours">Parcours</a>
+      <a href="#apropos">À propos</a>
+      <a href="#contact">Contact</a>
+    </nav>
+    <div class="landing-actions">
+      <a class="btn btn-ghost" href="login.html">Connexion</a>
+      <a class="btn btn-primary" href="register.html">Créer un compte</a>
+    </div>
+    <button type="button" class="landing-nav-toggle" id="nav-toggle" aria-label="Menu" aria-expanded="false">
+      <i data-lucide="menu"></i>
+    </button>
+  </header>
+
+  <main>
+    <section class="home-hero" id="accueil">
+      <div class="home-hero-inner">
+        <div class="home-hero-copy">
+          <span class="home-badge">SMARTCAMPUS — PORTAIL CAMPUS</span>
+          <h1>Le campus de <span class="home-hl">demain</span> commence ici.</h1>
+          <p class="home-lead">
+            Réservation et gestion des salles pour l'ENSA Khouribga (USMS) — plateforme académique pour étudiants,
+            enseignants et personnel du campus.
+          </p>
+          <div class="landing-hero-btns">
+            <a class="btn btn-primary btn-lg" href="login.html">Découvrir mon espace</a>
+            <a class="btn btn-outline btn-lg" href="#fonctionnalites">Explorer la plateforme</a>
+          </div>
+          <ul class="hero-checklist">
+            <li><i data-lucide="shield-check"></i> Authentification sécurisée</li>
+            <li><i data-lucide="calendar-days"></i> Réservations en ligne</li>
+            <li><i data-lucide="building-2"></i> Catalogue des salles</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="home-stats" aria-label="Points forts">
+      <div class="home-stats-inner">
+        <div><strong>4 profils</strong><span>utilisateurs du campus</span></div>
+        <div><strong>Réservation</strong><span>parcours simplifié</span></div>
+        <div><strong>ENSA</strong><span>Khouribga · USMS</span></div>
+        <div><strong>24/7</strong><span>accès en ligne</span></div>
+      </div>
+    </section>
+
+    <section class="landing-section alt" id="fonctionnalites">
+      <h2>Fonctionnalités</h2>
+      <p class="section-lead">Tout le cycle de vie des espaces universitaires, depuis une interface unique.</p>
+      <div class="feature-grid">
+        <article class="feature-card">
+          <i data-lucide="building-2"></i>
+          <h3>Explorer les salles</h3>
+          <p>Capacité, équipements et disponibilité pour choisir le bon espace.</p>
+        </article>
+        <article class="feature-card">
+          <i data-lucide="calendar-plus"></i>
+          <h3>Réserver</h3>
+          <p>Créneaux avec gestion des conflits et suivi du statut.</p>
+        </article>
+        <article class="feature-card">
+          <i data-lucide="bell"></i>
+          <h3>Notifications</h3>
+          <p>Confirmations et rappels pour ne rien manquer.</p>
+        </article>
+        <article class="feature-card">
+          <i data-lucide="layout-dashboard"></i>
+          <h3>Tableaux de bord</h3>
+          <p>Espace adapté à chaque rôle : étudiant, prof, personnel, admin.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="landing-section" id="parcours">
+      <h2>Comment ça marche ?</h2>
+      <p class="section-lead">Trois étapes pour passer de la recherche à la réservation.</p>
+      <ol class="steps-row">
+        <li>
+          <span class="step-num">1</span>
+          <h3>Connectez-vous</h3>
+          <p>Avec votre compte institutionnel.</p>
+        </li>
+        <li>
+          <span class="step-num">2</span>
+          <h3>Choisissez une salle</h3>
+          <p>Parcourez le catalogue et sélectionnez un créneau.</p>
+        </li>
+        <li>
+          <span class="step-num">3</span>
+          <h3>Suivez votre demande</h3>
+          <p>Consultez confirmations et historique.</p>
+        </li>
+      </ol>
+    </section>
+
+    <section class="landing-section alt" id="apropos">
+      <h2>Les quatre profils</h2>
+      <p class="section-lead">Chaque acteur du campus dispose d’un espace adapté.</p>
+      <div class="feature-grid profile-grid-rich">
+        <article class="profile-card">
+          <i data-lucide="graduation-cap"></i>
+          <strong>Étudiant</strong>
+          <p>Consulter les salles et réserver un créneau.</p>
+        </article>
+        <article class="profile-card">
+          <i data-lucide="presentation"></i>
+          <strong>Professeur</strong>
+          <p>Réservations ponctuelles et récurrentes.</p>
+        </article>
+        <article class="profile-card">
+          <i data-lucide="map-pin"></i>
+          <strong>Personnel</strong>
+          <p>Gérer les espaces et l'occupation du campus.</p>
+        </article>
+        <article class="profile-card">
+          <i data-lucide="shield"></i>
+          <strong>Administrateur</strong>
+          <p>Supervision des utilisateurs et de la plateforme.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="contact-section landing-section alt" id="contact" aria-labelledby="coords-home-title">
+      <div class="contact-wrap">
+        <h2 id="coords-home-title" class="contact-section-title">Coordonnées officielles — ENSA Khouribga</h2>
+        <p class="contact-section-lead">
+          Pour toute question :
+          <a href="mailto:contact.ensak@usms.ma">contact.ensak@usms.ma</a>
+        </p>
+        <div class="contact-cards">
+          <article class="contact-card">
+            <div class="contact-card-icon"><i data-lucide="phone"></i></div>
+            <h3>Téléphone</h3>
+            <p><a href="tel:+212523492335">+212 5 23 49 23 35</a></p>
+          </article>
+          <article class="contact-card">
+            <div class="contact-card-icon"><i data-lucide="mail"></i></div>
+            <h3>E-mail</h3>
+            <p><a href="mailto:contact.ensak@usms.ma">contact.ensak@usms.ma</a></p>
+          </article>
+          <article class="contact-card">
+            <div class="contact-card-icon"><i data-lucide="map-pin"></i></div>
+            <h3>Adresse</h3>
+            <p>Bd Béni Amir, BP 77<br />Khouribga, Maroc</p>
+            <p><a href="contact.html#map-title">Voir la carte</a></p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="landing-cta">
+      <div>
+        <h2>Simplifiez votre quotidien universitaire</h2>
+        <p>Rejoignez SmartCampus — ENSA Khouribga.</p>
+      </div>
+      <a class="btn btn-primary btn-lg" href="register.html">Créer un compte</a>
+    </section>
+  </main>
+
+  <footer class="contact-footer">
+    <div class="contact-footer-grid">
+      <div class="contact-footer-col">
+        <div class="contact-footer-logos">
+          <div class="logo-ensa logo-ensa--footer" id="ensa-logo-footer">
+            <img class="logo-ensa-img logo-ensa-img--footer" src="assets/images/logo-ensa.png?v=2" alt="ENSA Khouribga" width="220" height="64" decoding="async" />
+            <div class="logo-ensa-text"><strong>ENSA</strong><span>Khouribga</span></div>
+          </div>
+        </div>
+        <p class="contact-footer-tag">Projet académique — non un service administratif officiel de l'ENSA.</p>
+      </div>
+      <div class="contact-footer-col">
+        <h4>Institution</h4>
+        <ul class="contact-footer-list">
+          <li>Bd Béni Amir, BP 77, Khouribga</li>
+          <li><a href="#contact">Coordonnées officielles</a></li>
+          <li>ensak.usms.ac.ma (référence institutionnelle)</li>
+        </ul>
+      </div>
+      <div class="contact-footer-col">
+        <h4>SmartCampus</h4>
+        <ul class="contact-footer-list">
+          <li><a href="#accueil">Accueil</a></li>
+          <li><a href="#contact">Contact</a></li>
+          <li><a href="login.html">Connexion</a></li>
+          <li><a href="register.html">Créer un compte</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="contact-footer-bottom">
+      <p>SmartCampus — Projet académique réalisé dans le cadre du module DevOps à l'ENSA Khouribga.</p>
+      <p>© SmartCampus — ENSA Khouribga · USMS</p>
+    </div>
+  </footer>
+
+  <script src="assets/js/landing-public.js?v=2" defer></script>
+</body>
 </html>

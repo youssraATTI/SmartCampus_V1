@@ -19,22 +19,13 @@ public class RoomService {
 
   private final Map<String, Room> rooms = new LinkedHashMap<>();
 
-  public RoomService() {
-    add(new Room("A-101", "Salle de cours A101", "Batiment A", 1, 40,
-        List.of("Videoprojecteur", "Tableau blanc"), true,
-        "scolarite@ensa.ma", "Reservation scolarite 48h."));
-    add(new Room("A-102", "Salle de cours A102", "Batiment A", 1, 30,
-        List.of("Tableau blanc"), false,
-        "scolarite@ensa.ma", "Reservation scolarite 48h."));
-    add(new Room("B-201", "Salle de TP B201", "Batiment B", 2, 24,
-        List.of("Postes informatiques", "Videoprojecteur"), true,
-        "labo.info@ensa.ma", "Reservation enseignant TP."));
-    add(new Room("AMPHI-1", "Amphitheatre 1", "Batiment principal", 0, 250,
-        List.of("Sonorisation", "Videoprojecteur", "Camera"), true,
-        "direction@ensa.ma", "Sur demande ecrite."));
-    add(new Room("LAB-INFO", "Labo informatique", "Batiment B", 1, 20,
-        List.of("Postes informatiques", "Reseau dedie"), true,
-        "labo.info@ensa.ma", "Acces sur rendez-vous."));
+  public RoomService() {}
+
+  public void replaceAll(List<Room> catalog) {
+    rooms.clear();
+    if (catalog != null) {
+      catalog.forEach(this::add);
+    }
   }
 
   private void add(Room room) {
@@ -85,5 +76,68 @@ public class RoomService {
       view.put("bookingRules", room.bookingRules());
     }
     return view;
+  }
+
+  public int countRooms() {
+    return rooms.size();
+  }
+
+  public OperationResult upsert(Room room) {
+    if (!isValidId(room.id())) {
+      return OperationResult.invalid("Identifiant de salle invalide.");
+    }
+    add(room);
+    return OperationResult.ok("Salle enregistree.");
+  }
+
+  /** SC-47 : activer ou fermer une salle sans modifier les autres champs. */
+  public OperationResult setAvailability(String id, boolean available) {
+    Optional<Room> opt = findById(id);
+    if (opt.isEmpty()) {
+      return OperationResult.invalid("Salle introuvable.");
+    }
+    Room room = opt.get();
+    add(
+        new Room(
+            room.id(),
+            room.name(),
+            room.building(),
+            room.floor(),
+            room.capacity(),
+            room.equipment(),
+            available,
+            room.manager(),
+            room.bookingRules()));
+    return OperationResult.ok(available ? "Salle activee (SC-47)." : "Salle fermee (SC-47).");
+  }
+
+  public OperationResult delete(String id) {
+    if (!isValidId(id)) {
+      return OperationResult.invalid("Identifiant invalide.");
+    }
+    Room removed = rooms.remove(id.toUpperCase(Locale.ROOT));
+    if (removed == null) {
+      return OperationResult.invalid("Salle introuvable.");
+    }
+    return OperationResult.ok("Salle supprimee.");
+  }
+
+  public enum OpOutcome {
+    OK,
+    INVALID
+  }
+
+  public record OperationResult(OpOutcome outcome, String message) {
+    public static OperationResult ok(String message) {
+      return new OperationResult(OpOutcome.OK, message);
+    }
+
+    public static OperationResult invalid(String message) {
+      return new OperationResult(OpOutcome.INVALID, message);
+    }
+
+    public boolean success() {
+      return outcome == OpOutcome.OK;
+    }
   }
 }

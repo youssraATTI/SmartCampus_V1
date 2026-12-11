@@ -14,6 +14,7 @@ class LoginServiceTest {
     @BeforeEach
     void setUp() {
         loginService = new LoginService(3);
+        loginService.registerUser("etudiant@ensa.ma", "motdepasse123", "ETUDIANT");
     }
 
     @Test
@@ -43,7 +44,8 @@ class LoginServiceTest {
                 loginService.login("etudiant@ensa.ma", "x");
 
         assertFalse(third.success());
-        assertTrue(third.message().contains("bloqué"));
+        assertTrue(third.message().toLowerCase().contains("bloqu"));
+        assertTrue(third.newlyLocked());
         assertEquals(3, loginService.getFailedAttempts("etudiant@ensa.ma"));
     }
 }
