@@ -1,0 +1,3 @@
+﻿docker_image.nginx
+module.demo.docker_container.web
+module.front.docker_container.web

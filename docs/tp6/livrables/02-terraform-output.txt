@@ -1,0 +1,4 @@
+﻿demo_name = "smartcampus-dev-demo"
+demo_url = "http://localhost:8083"
+front_name = "smartcampus-dev-front"
+front_url = "http://localhost:8081"
