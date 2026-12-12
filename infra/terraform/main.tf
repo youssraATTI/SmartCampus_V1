@@ -20,5 +20,5 @@ module "demo" {
 
   name      = "${local.prefix}-demo"
   image_id  = docker_image.nginx.image_id
-  host_port = 8083
+  host_port = 8082
 }
