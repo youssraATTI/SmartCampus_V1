@@ -28,7 +28,7 @@ with urllib.request.urlopen(base+"/index.html", timeout=10) as page:
     assert b"SmartCampus" in page.read()
 account = {"email":"samira.bennani@ensa.ma", "password":"Samira2026!"}
 token = api("/api/auth/login", account)["token"]
-start = dt.datetime.now().replace(microsecond=0) + dt.timedelta(days=7)
+start = dt.datetime.now().replace(hour=10, minute=0, second=0, microsecond=0) + dt.timedelta(days=7)
 booking = dict(roomId="AMPHI-A", start=start.isoformat(),
                end=(start+dt.timedelta(hours=1)).isoformat(), recurring=False)
 created = api("/api/bookings", booking, token, 201)["bookings"][0]
