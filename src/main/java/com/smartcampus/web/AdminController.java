@@ -47,6 +47,14 @@ public class AdminController {
     this.notifications = notifications;
   }
 
+  @GetMapping("/rooms/catalog-export")
+  public ResponseEntity<?> roomCatalogue(@RequestHeader(value="Authorization",required=false) String auth) {
+    var c=jwtAuth.parseBearer(auth);
+    if(c==null || !roleAccess.canAccess(c.role(),"rooms-manage")) return forbidden();
+    audit.log("ROOM_EXPORT",c.email(),"Catalogue CSV");
+    return ResponseEntity.ok(Map.of("rooms",roomService.listForRole(c.role(),false,null)));
+  }
+
   @GetMapping("/export")
   public ResponseEntity<?> exportStats(@RequestHeader(value="Authorization",required=false) String auth) {
     var c = requireAdmin(auth);
@@ -196,6 +204,8 @@ public class AdminController {
       return ResponseEntity.badRequest().body(Map.of("message", result.message()));
     }
     audit.log("ROLE_CHANGE", claims.email(), email + " -> " + body.get("role"));
+    delivery.event(email.trim(), "Changement de rôle", "Votre nouveau rôle est " + loginService.findRole(email)
+        + ". Reconnectez-vous pour accéder à votre nouvel espace.");
     return ResponseEntity.ok(Map.of("message", result.message()));
   }
 

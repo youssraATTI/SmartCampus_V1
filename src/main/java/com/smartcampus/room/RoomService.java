@@ -93,6 +93,11 @@ public class RoomService {
   }
 
   public OperationResult upsert(Room room) {
+    if (room==null || room.name()==null || room.name().isBlank() || room.name().length()>160 ||
+        room.building()==null || room.building().isBlank() || room.building().length()>100 ||
+        room.capacity()<1 || room.capacity()>10000 || room.equipment()==null ||
+        room.equipment().stream().anyMatch(item->item==null || item.length()>100))
+      return OperationResult.invalid("Vérifiez le nom, le bâtiment, les équipements et la capacité.");
     if (!isValidId(room.id())) {
       return OperationResult.invalid("Identifiant de salle invalide.");
     }

@@ -26,6 +26,7 @@
         `<div class="grid-2">
         <div class="card"><h3 class="section-title">${escapeHtml(p.formTitle)}</h3>
           <div id="alert" hidden></div>
+          <div id="offerWait"></div>
           <form id="bookForm">
             ${p.assignee ? `
             <label for="assigneeEmail">Utilisateur concern&eacute; ${p.assignRequired ? "(obligatoire)" : "(optionnel)"}</label>
@@ -37,6 +38,11 @@
             ${p.recurrence ? '<label class="check-row"><input type="checkbox" id="recurring" /> R&eacute;currence hebdomadaire</label>' : ""}
             <button class="btn btn-primary btn-block" type="submit">${submitLabel}</button>
           </form>
+          <section id="myWait" hidden style="margin-top:24px;border-top:1px solid #dae2ed;padding-top:16px">
+            <h3>Mes alertes de disponibilité</h3>
+            <p class="muted">Si le créneau se libère, vous recevrez une notification. Vous devrez ensuite envoyer une demande.</p>
+            <div id="waitRows"></div>
+          </section>
         </div>
         <div class="card">
           <h3 class="section-title">${escapeHtml(p.listTitle)}</h3>
@@ -155,7 +161,7 @@
         }
         list.innerHTML = rows
           .map((b) => {
-            const showApprove =
+            const showApprove = new Date(b.start)>new Date() &&
               canApprove && b.status === "PENDING" && (b.userEmail || "").toLowerCase() !== getEmail().toLowerCase();
             const canEdit = b.status !== "CANCELLED" && new Date(b.start) > new Date() && (["ADMIN","PERSONNEL"].includes(role) || b.userEmail?.toLowerCase() === getEmail().toLowerCase());
             return `<div class="room-card" style="margin-bottom:10px">
@@ -165,7 +171,7 @@
             <p class="muted">${formatDateTime(b.start)} → ${formatDateTime(b.end)}</p>
             ${b.userEmail ? `<p class="muted">${escapeHtml(b.userEmail)}</p>` : ""}
             <div class="btn-group" style="margin-top:8px">
-              ${b.status !== "CANCELLED" ? `<button class="btn btn-outline btn-sm" data-cancel="${escapeHtml(b.id)}">Annuler</button>` : ""}
+              ${canEdit ? `<button class="btn btn-outline btn-sm" data-cancel="${escapeHtml(b.id)}">Annuler</button>` : ""}
               ${canEdit ? `<button class="btn btn-outline btn-sm" data-edit="${escapeHtml(b.id)}">Modifier</button>` : ""}
               ${showApprove ? `<button class="btn btn-primary btn-sm" data-val="${escapeHtml(b.id)}">Confirmer</button>` : ""}
             </div></div>`;
@@ -174,7 +180,8 @@
         list.querySelectorAll("[data-cancel]").forEach((btn) =>
           btn.addEventListener("click", async () => {
             if (!confirm("Annuler cette reservation ?")) return;
-            await apiDelete("/api/bookings/" + btn.dataset.cancel);
+            const cancelled=await apiDelete("/api/bookings/" + btn.dataset.cancel);
+            if(!cancelled.ok) alert(apiMessage(cancelled));
             loadList();
             refreshNotifUnread();
           })
@@ -194,6 +201,25 @@
         );
       }
 
+      const offer=document.getElementById("offerWait");
+      async function waits(){
+        if(role!=="ETUDIANT") return;
+        const r=await apiGet("/api/bookings/waitlist");
+        const section=document.getElementById("myWait");
+        section.hidden=r.ok && !r.data.waitlist.length;
+        const rows=document.getElementById("waitRows");
+        if(!r.ok){rows.textContent=apiMessage(r);return;}
+        rows.innerHTML=r.data.waitlist.map(w=>
+          '<article class="room-card"><strong>'+escapeHtml(w.roomId)+'</strong><p>'+formatDateTime(w.start)+' → '+formatDateTime(w.end)+'</p>'+
+          '<button type="button" class="btn btn-outline btn-sm" data-leave="'+escapeHtml(w.id)+'">Quitter la liste</button></article>').join("");
+        rows.querySelectorAll("[data-leave]").forEach(btn=>btn.onclick=async()=>{
+          const res=await apiDelete("/api/bookings/waitlist/"+encodeURIComponent(btn.dataset.leave));
+          if(!res.ok) alert(apiMessage(res));
+          await waits();
+        });
+      }
+      waits();
+      document.getElementById("bookForm").oninput=()=>offer.replaceChildren();
       document.getElementById("bookForm").addEventListener("submit", async (e) => {
         e.preventDefault();
         const alertEl = document.getElementById("alert");
@@ -220,6 +246,22 @@
           if (em) body.assigneeEmail = em;
         }
         const r = await apiPost("/api/bookings", body, true);
+        offer.replaceChildren();
+        if(role==="ETUDIANT" && r.status===409){
+          const btn=document.createElement("button");
+          btn.className="btn btn-outline";
+          btn.type="button";
+          btn.textContent="Rejoindre la liste d’attente";
+          btn.onclick=async()=>{
+            btn.disabled=true;
+            try{
+              const res=await apiPost("/api/bookings/waitlist",body,true);
+              showAlert(alertEl,apiMessage(res),res.ok?"success":"error");
+              if(res.ok){offer.replaceChildren();await waits();await refreshNotifUnread();}
+            }finally{btn.disabled=false;}
+          };
+          offer.append(btn);
+        }
         let okMsg =
           role === "ETUDIANT"
             ? "Demande envoyée. Vous serez notifié après validation."

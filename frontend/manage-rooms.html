@@ -41,7 +41,7 @@
           </div>
         </form></div>
         <div class="card">
-          <h3 class="section-title">Catalogue <button class="btn btn-outline btn-sm" type="button" id="reloadBtn">Actualiser</button></h3>
+          <h3 class="section-title">Catalogue <button class="btn btn-outline btn-sm" type="button" id="reloadBtn">Actualiser</button><button class="btn btn-outline btn-sm" id="exportRooms" type="button">Exporter en CSV</button></h3>
           <table class="data"><thead><tr><th>ID</th><th>Nom</th><th>Bâtiment</th><th>Cap.</th><th>Statut</th><th>Actions</th></tr></thead>
           <tbody id="tbody"></tbody></table></div>`;
 
@@ -162,6 +162,23 @@
         }
       });
       document.getElementById("resetBtn").addEventListener("click", resetForm);
+      document.getElementById("exportRooms").onclick=async()=>{
+        const res=await apiGet("/api/admin/rooms/catalog-export");
+        if(!res.ok) return alert(apiMessage(res));
+        const cell=value=>{
+          let s=String(value??"").replace(/[\r\n\t]/g," ");
+          if(/^\s*[=+@-]/.test(s)) s="'"+s;
+          return '"'+s.replace(/"/g,'""')+'"';
+        };
+        const rows=[["Salle","Nom","Bâtiment","Étage","Capacité","Équipements","Statut"],
+          ...res.data.rooms.map(r=>[r.id,r.name,r.building,r.floor,r.capacity,(r.equipment||[]).join(", "),r.available?"Ouverte":"Fermée"])];
+        const csv=rows.map(row=>row.map(cell).join(";")).join("\r\n");
+        const a=document.createElement("a");
+        a.href=URL.createObjectURL(new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8"}));
+        a.download="salles-ensa.csv";
+        a.click();
+        setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+      };
       document.getElementById("reloadBtn").addEventListener("click", loadTable);
       loadTable();
     });

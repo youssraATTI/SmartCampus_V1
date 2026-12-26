@@ -115,3 +115,36 @@ print("SC-25/36/38/40/44/52 and account recovery OK")
 api("/api/profile/notifications/read-all", {}, token)
 assert notifications(token) and all(n["read"] for n in notifications(token))
 assert any(not n["read"] for n in notifications(admin))
+
+# SC-21/30/35/39: actual PostgreSQL and role isolation, in a disposable Compose stack.
+wait="/api/bookings/waitlist"
+api(wait,booking,admin,403)
+api(wait,booking,token,422)
+api(wait,dict(booking,roomId="inconnue"),newjwt,400)
+api(wait,dict(booking,start="2020-01-01T12:00"),newjwt,400)
+api(wait,booking,newjwt,201)
+api(wait,booking,newjwt,200)
+entries=api(wait,token=newjwt)["waitlist"]
+assert len(entries)==1 and "owner" not in entries[0]
+assert api(wait,token=token)["waitlist"]==[]
+api(wait+"/"+entries[0]["id"],token=token,expected=404,method="DELETE")
+api(wait+"/"+entries[0]["id"],token=newjwt,method="DELETE")
+api(wait,booking,newjwt,201)
+subprocess.run(["docker","compose","restart","api"], check=True)
+subprocess.run(["docker","compose","up","-d","--wait","--wait-timeout","210"], check=True)
+assert len(api(wait,token=newjwt)["waitlist"])==1
+api(path,token=admin,method="DELETE")
+assert not api(wait,token=newjwt)["waitlist"]
+assert any(n["subject"]=="Créneau libéré" for n in notifications(newjwt))
+assert any(n["subject"]=="Réservation annulée" for n in notifications(token))
+api("/api/admin/rooms/catalog-export",token=newjwt,expected=403)
+assert api("/api/admin/rooms/catalog-export",token=admin)["rooms"]
+rooms=api("/api/rooms?minCapacity=100&equipment=videoprojecteur",token=token)["rooms"]
+assert rooms and all(x["capacity"]>=100 and any("videoprojecteur" in e.lower() for e in x["equipment"]) for x in rooms)
+api("/api/admin/users/role",dict(email=decision["email"],role="PERSONNEL"),admin,method="PUT")
+api(wait,token=newjwt,expected=401)
+changed=api("/api/auth/login",dict(email=decision["email"],password="DemoPass2026!"))["token"]
+assert any(n["subject"]=="Changement de rôle" for n in notifications(changed))
+assert api("/api/admin/rooms/catalog-export",token=changed)["rooms"]
+assert {"ROOM_EXPORT","ROLE_CHANGE","WAIT_JOIN","WAIT_NOTIFY","WAIT_LEAVE"} <= {e["type"] for e in audit(admin)}
+print("SC-21 SC-30 SC-35 SC-39: waitlist persistence, privacy, export and notifications OK")

@@ -35,6 +35,8 @@ public class LoginService {
     private Map<String, Integer> failedAttempts = new ConcurrentHashMap<>();
     private final int maxFailedAttempts;
 
+    private static final String DUMMY_HASH = HASH.encode(java.util.UUID.randomUUID().toString());
+
     public LoginService() {
         this(3);
     }
@@ -163,7 +165,8 @@ public class LoginService {
         }
 
         UserAccount account = users.get(normalized);
-        if (account != null && HASH.matches(password, account.password())) {
+        boolean matches=HASH.matches(password,account==null?DUMMY_HASH:account.password());
+        if (account != null && matches) {
             failedAttempts.remove(normalized);
             return LoginResult.ok(account.role());
         }

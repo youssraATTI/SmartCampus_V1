@@ -26,6 +26,8 @@ public class BookingController {
 
   @org.springframework.beans.factory.annotation.Autowired
   private org.springframework.context.ApplicationEventPublisher events;
+  @org.springframework.beans.factory.annotation.Autowired
+  private com.smartcampus.notification.Delivery delivery;
   private final BookingService bookingService;
   private final JwtAuth jwtAuth;
   private final RoleAccessService roleAccess;
@@ -43,6 +45,41 @@ public class BookingController {
     this.roleAccess = roleAccess;
     this.notifications = notifications;
     this.audit = audit;
+  }
+
+  @PostMapping("/waitlist")
+  public ResponseEntity<?> joinWaitlist(@RequestHeader(value="Authorization",required=false) String auth,
+      @RequestBody CreateBooking body) {
+    var c=jwtAuth.parseBearer(auth);
+    if(c==null) return unauthorized();
+    if(c.role()!=com.smartcampus.auth.UserRole.ETUDIANT) return forbidden();
+    int status=bookingService.joinWaitlist(body.roomId(),body.start(),body.end(),c.email());
+    String message=switch(status) {
+      case 201 -> "Inscription enregistrée. Vous serez prévenu si le créneau se libère.";
+      case 200 -> "Vous êtes déjà inscrit pour ce créneau.";
+      case 409 -> "Le créneau est libre. Envoyez une demande de réservation.";
+      case 422 -> "Vous avez déjà une réservation sur ce créneau.";
+      default -> "Vérifiez la salle et les horaires.";
+    };
+    return ResponseEntity.status(status).body(Map.of("message",message));
+  }
+
+  @GetMapping("/waitlist")
+  public ResponseEntity<?> getWaitlist(@RequestHeader(value="Authorization",required=false) String auth) {
+    var c=jwtAuth.parseBearer(auth);
+    if(c==null) return unauthorized();
+    if(c.role()!=com.smartcampus.auth.UserRole.ETUDIANT) return forbidden();
+    return ResponseEntity.ok(Map.of("waitlist",bookingService.getWaitlist(c.email())));
+  }
+
+  @DeleteMapping("/waitlist/{id}")
+  public ResponseEntity<?> leave(@RequestHeader(value="Authorization",required=false) String auth,
+      @PathVariable("id") String id) {
+    var c=jwtAuth.parseBearer(auth);
+    if(c==null) return unauthorized();
+    if(c.role()!=com.smartcampus.auth.UserRole.ETUDIANT) return forbidden();
+    if(!bookingService.leaveWaitlist(id,c.email())) return ResponseEntity.notFound().build();
+    return ResponseEntity.ok(Map.of("message","Inscription retirée."));
   }
 
   @GetMapping
@@ -161,9 +198,11 @@ public class BookingController {
       return forbidden();
     }
     if (!result.success()) {
-      return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", result.message()));
+      return ResponseEntity.badRequest().body(Map.of("message", result.message()));
     }
-    notifications.notify(claims.email(), "Reservation annulee", "Id " + id);
+    var cancelled=result.data().get(0);
+    delivery.event(cancelled.userEmail(),"Réservation annulée","Salle "+cancelled.roomId()+" · "+
+        cancelled.start().replace('T',' ')+" — Consultez votre historique dans Réservations.");
     events.publishEvent(new SchoolController.SessionChange(id,"Séance annulée"));
     audit.log("BOOKING_CANCEL", claims.email(), id);
     return ResponseEntity.ok(Map.of("message", "Reservation annulee."));
