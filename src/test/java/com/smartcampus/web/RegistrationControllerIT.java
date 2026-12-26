@@ -23,29 +23,34 @@ class RegistrationControllerIT {
         .andExpect(status().is(expectedStatus));
   }
 
-  @Test
-  void register_thenLogin_works() throws Exception {
-    postJson(
-        "/api/auth/register", "{\"email\":\"it.nouveau@ensa.ma\",\"password\":\"motdepasse1\"}", 201);
+  @Autowired com.smartcampus.service.LoginService users;
 
-    mockMvc
-        .perform(
-            post("/api/auth/login")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"email\":\"it.nouveau@ensa.ma\",\"password\":\"motdepasse1\"}"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.role").value("ETUDIANT"));
+  @Test void studentCannotSelfRegister() throws Exception {
+    postJson("/api/auth/register", """
+      {"email":"it.nouveau@ensa.ma","password":"motdepasse1"}
+      """,403);
+    org.junit.jupiter.api.Assertions.assertFalse(users.userExists("it.nouveau@ensa.ma"));
   }
 
-  @Test
-  void register_withNonInstitutionalEmail_returns400() throws Exception {
-    postJson("/api/auth/register", "{\"email\":\"x@gmail.com\",\"password\":\"motdepasse1\"}", 400);
+  private void enrol(String address, int expected) throws Exception {
+    String login = mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+        .content("""
+          {"email":"admin@ensa.ma","password":"admin12345"}
+          """)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+    String token = com.jayway.jsonpath.JsonPath.read(login,"$.token");
+    mockMvc.perform(post("/api/school/requests/direct").header("Authorization","Bearer "+token)
+        .contentType(MediaType.APPLICATION_JSON).content("""
+          {"email":"%s","verified":true,"student":{"first":"Nora","last":"Essai","year":2,"track":"IID"}}
+          """.formatted(address))).andExpect(status().is(expected));
   }
 
-  @Test
-  void register_twice_returns409() throws Exception {
-    String body = "{\"email\":\"it.doublon@ensa.ma\",\"password\":\"motdepasse1\"}";
-    postJson("/api/auth/register", body, 201);
-    postJson("/api/auth/register", body, 409);
+  @Test void personalAddressCannotBecomeCampusLogin() throws Exception {
+    enrol("x@example.org",400);
+  }
+
+  @Test void adminCannotOverwriteExistingAccount() throws Exception {
+    enrol("it.doublon@ensa.ma",200);
+    enrol("it.doublon@ensa.ma",409);
+    org.junit.jupiter.api.Assertions.assertEquals("ETUDIANT",users.findRole("it.doublon@ensa.ma"));
   }
 }

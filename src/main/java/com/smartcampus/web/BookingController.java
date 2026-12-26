@@ -24,6 +24,8 @@ import java.util.Map;
 @RequestMapping("/api/bookings")
 public class BookingController {
 
+  @org.springframework.beans.factory.annotation.Autowired
+  private org.springframework.context.ApplicationEventPublisher events;
   private final BookingService bookingService;
   private final JwtAuth jwtAuth;
   private final RoleAccessService roleAccess;
@@ -98,6 +100,7 @@ public class BookingController {
     if (result.forbidden()) return forbidden();
     if (!result.success()) return ResponseEntity.status(result.conflict() ? 409 : 400).body(Map.of("message",result.message()));
     var booking = result.data().get(0);
+    events.publishEvent(new SchoolController.SessionChange(id,"Séance modifiée"));
     audit.log("BOOKING_EDIT", c.email(), id + " " + booking.start() + " - " + booking.end());
     notifications.notify(booking.userEmail(), "Réservation modifiée", booking.roomId() + " · " + booking.start()
         + ("PENDING".equals(booking.status()) ? " · En attente de validation" : ""));
@@ -161,6 +164,7 @@ public class BookingController {
       return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", result.message()));
     }
     notifications.notify(claims.email(), "Reservation annulee", "Id " + id);
+    events.publishEvent(new SchoolController.SessionChange(id,"Séance annulée"));
     audit.log("BOOKING_CANCEL", claims.email(), id);
     return ResponseEntity.ok(Map.of("message", "Reservation annulee."));
   }

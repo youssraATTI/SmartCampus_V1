@@ -59,6 +59,8 @@ public class BookingService {
     return out;
   }
 
+  public Lesson lessonFor(String id) { return timetable.get(id); }
+
   private boolean busy(String group,String email,LocalDateTime from,LocalDateTime to,String exclude) {
     for(var r:store.values()) {
       if(r.id().equals(exclude) || "CANCELLED".equals(r.status())) continue;

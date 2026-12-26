@@ -2,6 +2,7 @@ mountApp("school","Cours et planning","ENSA Khouribga · Cycle ingénieur",async
  const r=await apiGet("/api/school/me");
  if(!r.ok){main.textContent=r.data?.message||"Accès indisponible";return;}
  const {modules,sessions,group}=r.data, esc=escapeHtml;
+ if(!modules.length){main.textContent="Aucun enseignement attribué à ce compte pour le moment.";return;}
  const tracks={MGSI:"Management et gouvernance des systèmes d’information",GI:"Génie informatique",IID:"Informatique et ingénierie des données"};
  const label=g=>g.slice(0,-1)+" · "+g.slice(-1)+"A";
  const groups=[...new Set(modules.map(m=>m.group))];

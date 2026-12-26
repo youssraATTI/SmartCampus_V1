@@ -82,8 +82,7 @@ public class SchoolController {
   public ResponseEntity<?> requests(@RequestHeader(value="Authorization",required=false) String auth) {
     if(!admin(auth)) return error(403,"Administration uniquement.");
     return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
-        .body(Map.of("requests",requests.values().stream().sorted(Comparator.comparing(Ticket::date).reversed()).toList(),
-                     "students",directory));
+        .body(Map.of("requests",requests.values().stream().sorted(Comparator.comparing(Ticket::date).reversed()).toList()));
   }
 
   @PostMapping("/requests/{id}")
@@ -112,7 +111,7 @@ public class SchoolController {
         return error(409,"Cette adresse est déjà attribuée à une autre identité.");
     } else {
       var result=users.createUserByAdmin(address,UUID.randomUUID().toString(),"ETUDIANT");
-      if(!result.success()) return error(409,result.message());
+      if(!result.success()) return error(result.outcome()==LoginService.Outcome.INVALID?400:409,result.message());
     }
     directory.put(address,s);
     if(!direct) requests.put(id,new Ticket(id,s,"","","DONE",address,t.date()));
@@ -120,6 +119,23 @@ public class SchoolController {
     String code=d.existing() ? "" : resets.requestReset(address).orElseThrow();
     return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
         .body(Map.of("email",address,"code",code));
+  }
+
+  public record SessionChange(String id,String action) {}
+  @org.springframework.beans.factory.annotation.Autowired
+  private com.smartcampus.notification.NotificationService inbox;
+
+  @org.springframework.context.event.EventListener
+  public void notifyGroup(SessionChange change) {
+    var lesson=bookings.lessonFor(change.id());
+    var slot=bookings.findById(change.id()).orElse(null);
+    if(lesson==null || slot==null) return;
+    String message=lesson.type()+" de "+lesson.module()+" · "+slot.roomId()+" · "
+        +slot.start().replace("T"," ")+" · "+lesson.teacher();
+    directory.forEach((address,student)->{
+      if((student.track()+student.year()).equals(lesson.group()) && "ETUDIANT".equals(users.findRole(address)))
+        inbox.notify(address,change.action(),message);
+    });
   }
 
   @PostMapping("/sessions")
@@ -137,6 +153,7 @@ public class SchoolController {
     if(type==null || !Set.of("Cours","TD","TP").contains(type)) return error(400,"Type non valide.");
     var result=bookings.schedule(module,type,body.get("room"),body.get("start"),body.get("end"));
     if(!result.success()) return error(result.conflict()?409:400,result.message());
+    notifyGroup(new SessionChange(result.data().get(0).id(),"Nouvelle séance"));
     audit.log("SESSION_CREATE",c.email(),result.data().get(0).id());
     return ResponseEntity.ok(Map.of("message","Séance ajoutée au planning."));
   }

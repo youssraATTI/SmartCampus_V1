@@ -66,9 +66,11 @@ print("UI, login, booking, conflict, confirmation and notification after restart
 assert any(n["subject"] == "Mot de passe réinitialisé" for n in notifications(token))
 prof = api("/api/auth/login", {"email":"dr.elamine.hajji@ensa.ma","password":"Prof2026!"})["token"]
 who = dict(first="Nora", last="Exemple", track="MGSI", year=3)
+api("/api/auth/register",dict(email="libre@ensa.ma",password="Test1234!"),expected=403)
 ref = api("/api/school/requests", dict(student=who,contact="demo@example.org",problem="Accès"),expected=201)["reference"]
 api("/api/school/requests",token=token,expected=403)
 decision = dict(email="nora.exemple@ensa.ma",verified=True)
+api("/api/school/requests/"+ref,dict(decision,verified=False),admin,400)
 issued = api("/api/school/requests/"+ref,decision,admin)
 api("/api/school/requests/"+ref,decision,admin,409)
 api("/api/auth/reset-password",dict(token=issued["code"],newPassword="DemoPass2026!"))
@@ -78,6 +80,12 @@ api("/api/school/sessions",session,prof)
 assert any(s["module"]=="DevOps" for s in api("/api/school/me",token=newjwt)["sessions"])
 api("/api/school/sessions",dict(session,room="B-LAB1"),prof,409)
 assert api("/api/bookings/courses",token=prof)["count"] >= 1
+assert any(n["subject"]=="Nouvelle séance" for n in notifications(newjwt))
+lesson=next(s for s in api("/api/school/me",token=newjwt)["sessions"] if s["module"]=="DevOps")
+api("/api/bookings/"+lesson["id"], token=prof, method="DELETE")
+assert not api("/api/school/me",token=newjwt)["sessions"]
+assert any(n["subject"]=="Séance annulée" for n in notifications(newjwt))
+print("Enrolment, activation, lessons, collision and cancellation OK")
 assert "/api/bookings/{id}" in api("/v3/api-docs")["paths"]
 with urllib.request.urlopen(base+"/swagger-ui/index.html") as page:
     assert b"Swagger UI" in page.read()

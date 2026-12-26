@@ -15,6 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class PasswordResetControllerIT {
 
+  @Autowired com.smartcampus.service.LoginService users;
   @Autowired MockMvc mockMvc;
   @Autowired PasswordResetService passwordResetService;
 
@@ -38,8 +39,7 @@ class PasswordResetControllerIT {
 
   @Test
   void resetPassword_fullFlow_allowsLoginWithNewPassword() throws Exception {
-    postJson(
-        "/api/auth/register", "{\"email\":\"it.reset@ensa.ma\",\"password\":\"ancienmdp123\"}", 201);
+    users.registerUser("it.reset@ensa.ma","ancienmdp123","ETUDIANT");
     String token = passwordResetService.requestReset("it.reset@ensa.ma").orElseThrow();
 
     postJson(
