@@ -10,13 +10,14 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import java.util.*;
+import com.smartcampus.booking.StudentDirectory;
+import com.smartcampus.booking.StudentDirectory.Student;
 import java.util.concurrent.ConcurrentHashMap;
 import java.time.Instant;
 
 @RestController
 @RequestMapping("/api/school")
 public class SchoolController {
-  public record Student(String first, String last, String track, int year) {}
   public record Ticket(String id, Student student, String contact, String problem, String status,
                        String address, String date) {}
   public record Decision(Student student, String email, boolean verified, boolean existing, boolean reject) {}
@@ -30,12 +31,12 @@ public class SchoolController {
   private final com.smartcampus.booking.BookingService bookings;
 
   public SchoolController(JwtAuth jwt, LoginService users, PasswordResetService resets,
-      JdbcTemplate jdbc, AuditService audit, com.smartcampus.booking.BookingService bookings,
+      StudentDirectory roster, JdbcTemplate jdbc, AuditService audit, com.smartcampus.booking.BookingService bookings,
       @Value("${campus.persistent:false}") boolean persistent) {
     this.jwt=jwt; this.users=users; this.resets=resets; this.audit=audit; this.bookings=bookings;
     db=persistent ? jdbc : null;
     requests=persistent ? new CampusMap<>(db,"school-request",Ticket.class) : new ConcurrentHashMap<>();
-    directory=persistent ? new CampusMap<>(db,"school-student",Student.class) : new ConcurrentHashMap<>();
+    directory=roster.students;
   }
 
   @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)

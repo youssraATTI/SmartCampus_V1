@@ -150,3 +150,10 @@ assert any(n["subject"]=="Changement de rôle" for n in notifications(changed))
 assert api("/api/admin/rooms/catalog-export",token=changed)["rooms"]
 assert {"ROOM_EXPORT","ROLE_CHANGE","WAIT_JOIN","WAIT_NOTIFY","WAIT_LEAVE"} <= {e["type"] for e in audit(admin)}
 print("SC-21 SC-30 SC-35 SC-39: waitlist persistence, privacy, export and notifications OK")
+
+pending=api("/api/bookings",booking,token,201)["bookings"][0]
+assert pending["id"] in [b["id"] for b in api("/api/bookings/review",token=prof)["bookings"]]
+api("/api/bookings/"+pending["id"]+"/validate",{},prof)
+series=api("/api/bookings",dict(booking,roomId="A-204",recurring=True),changed,201)
+assert len(series["bookings"])==4
+print("SC-27 and SC-28 OK")

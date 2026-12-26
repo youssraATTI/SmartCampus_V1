@@ -12,7 +12,7 @@ function getRoleProfile(role) {
     },
     PROFESSEUR: {
       formTitle: "Nouvelle réservation",
-      listTitle: "Mes réservations",
+      listTitle: "Mes réservations et demandes de mes promotions",
       assignee: false,
       assignRequired: false,
       recurrence: true,
@@ -23,7 +23,7 @@ function getRoleProfile(role) {
       listTitle: "Réservations",
       assignee: true,
       assignRequired: false,
-      recurrence: false,
+      recurrence: true,
       submitLabel: "Enregistrer",
     },
     ADMIN: {

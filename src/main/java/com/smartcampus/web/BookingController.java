@@ -78,7 +78,7 @@ public class BookingController {
     var c=jwtAuth.parseBearer(auth);
     if(c==null) return unauthorized();
     if(c.role()!=com.smartcampus.auth.UserRole.ETUDIANT) return forbidden();
-    if(!bookingService.leaveWaitlist(id,c.email())) return ResponseEntity.notFound().build();
+    if(!bookingService.leaveWaitlist(id,c.email())) return ResponseEntity.status(404).body(Map.of("message","Inscription introuvable."));
     return ResponseEntity.ok(Map.of("message","Inscription retirée."));
   }
 
@@ -209,6 +209,14 @@ public class BookingController {
   }
 
   @org.springframework.transaction.annotation.Transactional
+  @GetMapping("/review")
+  public ResponseEntity<?> review(@RequestHeader(value="Authorization",required=false) String auth) {
+    var c=jwtAuth.parseBearer(auth);
+    if(c==null) return unauthorized();
+    if(c.role()!=com.smartcampus.auth.UserRole.PROFESSEUR) return forbidden();
+    return ResponseEntity.ok(Map.of("bookings",bookingService.pendingForTeacher(c.email())));
+  }
+
   @PostMapping("/{id}/validate")
   public ResponseEntity<?> validate(
       @RequestHeader(value = "Authorization", required = false) String auth, @PathVariable String id) {
@@ -216,7 +224,7 @@ public class BookingController {
     if (claims == null) {
       return unauthorized();
     }
-    BookingService.Result result = bookingService.validate(id, claims.role());
+    BookingService.Result result = bookingService.validate(id, claims.role(),claims.email());
     if (result.forbidden()) {
       return forbidden();
     }

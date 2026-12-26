@@ -215,8 +215,8 @@ public class BookingService {
     }
     if (!startDt.isAfter(LocalDateTime.now())) return Result.bad("Choisissez un créneau futur.");
     if (recurring && endDt.isAfter(startDt.plusWeeks(1))) return Result.bad("Les occurrences se chevauchent.");
-    if (role != UserRole.PROFESSEUR && recurring) {
-      return Result.bad("Seuls les professeurs peuvent créer une réservation récurrente.");
+    if (role != UserRole.PROFESSEUR && role != UserRole.PERSONNEL && recurring) {
+      return Result.bad("Les professeurs et le personnel peuvent créer une réservation récurrente.");
     }
     String rid = roomId.toUpperCase(Locale.ROOT);
     if (hasOverlap(rid, startDt, endDt, null)) {
@@ -224,7 +224,7 @@ public class BookingService {
     }
     List<Reservation> created = new ArrayList<>();
     String status = bookingStatusFor(role, actorEmail, userEmail);
-    int occurrences = recurring && role == UserRole.PROFESSEUR ? 4 : 1;
+    int occurrences = recurring ? 4 : 1;
     for (int i = 1; i < occurrences; i++) {
       if (hasOverlap(rid, startDt.plusWeeks(i), endDt.plusWeeks(i), null)) {
         return Result.conflict("Conflit sur une occurrence recurrente (semaine +" + i + ").");
@@ -375,17 +375,16 @@ public class BookingService {
   }
 
   @org.springframework.transaction.annotation.Transactional
-  public Result validate(String id, UserRole role) {
+  public synchronized Result validate(String id, UserRole role, String actor) {
     if (sharedDb != null) sharedDb.execute("select pg_advisory_xact_lock(703)");
-    if (role != UserRole.ADMIN) {
-      return Result.forbidden("Validation reservee a l'administration.");
-    }
+
     Reservation r = store.get(id);
     if (r == null) {
       return Result.bad("Reservation introuvable.");
     }
     if (!parse(r.start()).isAfter(LocalDateTime.now()) || !roomService.findById(r.roomId()).map(x->x.available()).orElse(false))
       return Result.bad("Créneau passé ou salle fermée.");
+    if (!canReview(r,actor,role)) return Result.forbidden("Validation non autorisée.");
     if (!"PENDING".equals(r.status())) {
       return Result.bad("Seules les reservations en attente peuvent etre validees.");
     }
@@ -398,6 +397,20 @@ public class BookingService {
         new Reservation(r.id(), r.roomId(), r.userEmail(), r.start(), r.end(), "CONFIRMED", r.recurring(), r.createdAt());
     store.put(id, updated);
     return Result.ok(List.of(updated));
+  }
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private StudentDirectory directory;
+
+  private boolean canReview(Reservation r,String actor,UserRole role) {
+    return !r.userEmail().equalsIgnoreCase(actor) && (role==UserRole.ADMIN || role==UserRole.PERSONNEL ||
+        (role==UserRole.PROFESSEUR && directory.teaches(actor,r.userEmail())));
+  }
+
+  public List<Map<String,Object>> pendingForTeacher(String teacher) {
+    return store.values().stream().filter(r -> "PENDING".equals(r.status()) &&
+        parse(r.start()).isAfter(LocalDateTime.now()) && canReview(r,teacher,UserRole.PROFESSEUR))
+        .map(r -> toView(r)).toList();
   }
 
   public enum HistoryFilter {

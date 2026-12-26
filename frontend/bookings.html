@@ -19,7 +19,7 @@
       const p = getRoleProfile(role);
       const prefill = new URLSearchParams(location.search).get("room") || "";
       const focusPending = new URLSearchParams(location.search).get("focus") === "pending";
-      const canApprove = canValidateBookings();
+      const canApprove = ["ADMIN","PERSONNEL","PROFESSEUR"].includes(role);
       const submitLabel = p.submitLabel;
 
       main.innerHTML =
@@ -35,7 +35,7 @@
             <select id="roomId" required><option value="">Chargement...</option></select>
             <label>D&eacute;but</label><input id="start" type="datetime-local" required />
             <label>Fin</label><input id="end" type="datetime-local" required />
-            ${p.recurrence ? '<label class="check-row"><input type="checkbox" id="recurring" /> R&eacute;currence hebdomadaire</label>' : ""}
+            ${p.recurrence ? '<label class="check-row"><input type="checkbox" id="recurring" /> Récurrence hebdomadaire (4 semaines)</label>' : ""}
             <button class="btn btn-primary btn-block" type="submit">${submitLabel}</button>
           </form>
           <section id="myWait" hidden style="margin-top:24px;border-top:1px solid #dae2ed;padding-top:16px">
@@ -150,6 +150,11 @@
           return;
         }
         let rows = r.data.bookings || [];
+        if(role==="PROFESSEUR" && (!period || !["PAST","CANCELLED"].includes(period))) {
+          const review=await apiGet("/api/bookings/review",true);
+          if(review.ok) rows=review.data.bookings.concat(rows);
+          else alert(apiMessage(review));
+        }
         if (st && st.value) rows = rows.filter((b) => b.status === st.value);
         Object.keys(bookingsById).forEach((k) => delete bookingsById[k]);
         rows.forEach((b) => {
