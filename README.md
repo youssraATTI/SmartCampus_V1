@@ -46,10 +46,17 @@ Configurer un job Pipeline depuis SCM sur la branche d’intégration. Le Jenkin
 5. Équipe (1 min) présente les limites. Ne présenter comme exécutés que les contrôles réellement réussis et conserver les captures de secours.
 
 
+## Scolarité et disponibilité
+
+- SC-2 · La scolarité attribue une adresse de portail après vérification au guichet. Dans Scolarité, traiter une demande ou inscrire directement un étudiant. Les identifiants ne créent pas de boîte mail universitaire. Pour un compte étudiant existant, le rattachement conserve son mot de passe.
+- SC-13 et SC-21 · Filtrer le catalogue par capacité et équipement. Le personnel et les administrateurs peuvent exporter toutes les salles depuis Gestion des salles.
+- SC-30 · Deux comptes étudiants distincts sont nécessaires. Réserver une salle avec le premier. Avec le second, demander le même créneau et rejoindre la liste. Vérifier les alertes après redémarrage. Annuler ou déplacer la première réservation et vérifier la notification. Tous les inscrits concernés sont avertis, sans priorité ni réservation automatique.
+- SC-35 et SC-39 · Vérifier la notification chez le titulaire après annulation par un admin. Après changement de rôle, se reconnecter. Les copies par e-mail nécessitent un serveur SMTP et l’option du profil activée. Les codes de récupération sont indépendants de cette préférence.
+
 ## Recette des fonctionnalités de Yousra
 
 - SC-25 · Dans Réservations, modifier les horaires d'une occurrence future dans la même salle. Un étudiant repasse par la validation. Vérifier le refus en cas de chevauchement.
-- SC-32 · Le professeur consulte le nombre et la durée de ses réservations confirmées, utilisées comme approximation des séances de cours.
+- SC-32 · Le professeur consulte les séances programmées depuis Cours et planning. Les réservations ordinaires sont exclues du calcul.
 - SC-36 · Administration > Journal de sécurité > Comptes bloqués. Débloquer rétablit l'accès. Réinitialiser génère un code temporaire à usage unique. Vérifier l'identité du demandeur avant toute remise. En mode Docker de démonstration seul le dernier code est conservé temporairement dans le conteneur. Ne pas utiliser ce mode en production.
 - SC-38 · Personnel et administration publient une annonce pour tout le campus depuis Notifications. La messagerie interne est active par défaut. Pour ajouter le courrier électronique, configurer Spring Mail sur le serveur (SPRING_MAIL_HOST, SPRING_MAIL_PORT, authentification et TLS selon le fournisseur, CAMPUS_MAIL_FROM). Utiliser des secrets externes. Le code de récupération est alors remis par courriel uniquement. Ne jamais envoyer de mot de passe.
 - SC-40 et SC-44 · L'administrateur consulte la vue globale et exporte un CSV depuis Statistiques. La consultation et l'export sont journalisés.

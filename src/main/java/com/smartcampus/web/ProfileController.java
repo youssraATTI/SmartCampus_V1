@@ -27,6 +27,19 @@ public class ProfileController {
     this.notifications = notifications;
   }
 
+  @org.springframework.beans.factory.annotation.Autowired
+  private com.smartcampus.notification.Delivery delivery;
+
+  @PutMapping
+  public ResponseEntity<?> savePreference(@RequestHeader(value="Authorization",required=false) String auth,
+      @RequestBody Map<String,Boolean> body) {
+    var claims=jwtAuth.parseBearer(auth);
+    if(claims==null) return ResponseEntity.status(401).build();
+    if(body.get("notificationsEnabled")==null) return ResponseEntity.badRequest().body(Map.of("message","Préférence requise."));
+    delivery.setPreference(claims.email(),body.get("notificationsEnabled"));
+    return ResponseEntity.ok(Map.of("message","Préférences enregistrées."));
+  }
+
   @GetMapping
   public ResponseEntity<?> profile(@RequestHeader(value = "Authorization", required = false) String auth) {
     var claims = jwtAuth.parseBearer(auth);
@@ -37,6 +50,8 @@ public class ProfileController {
         Map.of(
             "email", claims.email(),
             "role", claims.role().name(),
+            "notificationsEnabled", delivery.wantsMail(claims.email()),
+            "mailConfigured", delivery.mailEnabled(),
             "locked", loginService.isLocked(claims.email()),
             "notifications", notifications.countForUser(claims.email())));
   }

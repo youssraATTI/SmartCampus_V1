@@ -19,6 +19,20 @@ public class Delivery {
     this.from = from;
   }
 
+  private java.util.Map<String,Boolean> preferences=new java.util.concurrent.ConcurrentHashMap<>();
+  @org.springframework.beans.factory.annotation.Autowired
+  void configure(org.springframework.jdbc.core.JdbcTemplate db, @Value("${campus.persistent:false}") boolean enabled) {
+    if(enabled) preferences=new com.smartcampus.persistence.CampusMap<>(db,"email-preference",Boolean.class);
+  }
+
+  public boolean wantsMail(String email) {
+    return preferences.getOrDefault(email.trim().toLowerCase(java.util.Locale.ROOT),false);
+  }
+
+  public void setPreference(String email,boolean enabled) {
+    preferences.put(email.trim().toLowerCase(java.util.Locale.ROOT),enabled);
+  }
+
   public boolean mailEnabled() {
     return !from.isBlank() && sender.getIfAvailable() != null;
   }
@@ -40,6 +54,6 @@ public class Delivery {
 
   public void event(String email, String title, String body) {
     inbox.notify(email, title, body);
-    mail(email, title, body);
+    if(wantsMail(email)) mail(email, title, body);
   }
 }

@@ -32,7 +32,7 @@
       <div class="card">
         <h3 class="section-title">Pr&eacute;f&eacute;rences</h3>
         <div id="prefAlert" hidden></div>
-        <label class="check-row"><input type="checkbox" id="notifOn" checked /> Recevoir les notifications par e-mail et sur le portail</label>
+        <label class="check-row"><input type="checkbox" id="notifOn" /> Recevoir aussi par e-mail les annonces, confirmations, annulations et changements de compte</label><p id="mailInfo" class="muted"></p>
         <button class="btn btn-primary btn-sm" type="button" id="savePref">Enregistrer les pr&eacute;f&eacute;rences</button>
       </div>`;
 
@@ -46,7 +46,9 @@
             <a class="btn btn-outline btn-sm" href="bookings.html">Mes r&eacute;servations</a>
             <button class="btn btn-outline btn-sm" type="button" onclick="logout()">D&eacute;connexion</button>
           </div>`;
-        if (r.data.notificationsEnabled === false) document.getElementById("notifOn").checked = false;
+        document.getElementById("notifOn").checked = r.data.notificationsEnabled===true;
+        document.getElementById("mailInfo").textContent = r.data.mailConfigured ? "La boîte du portail reste active." :
+          "En démonstration, les messages restent sur le portail. Votre préférence sera utilisée quand le service e-mail sera configuré.";
       } else {
         document.getElementById("info").innerHTML = emptyState("Profil", apiMessage(r));
       }

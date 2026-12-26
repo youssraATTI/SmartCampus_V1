@@ -227,7 +227,7 @@ public class BookingController {
       return ResponseEntity.badRequest().body(Map.of("message", result.message()));
     }
     var confirmed = result.data().get(0);
-    notifications.notify(confirmed.userEmail(), "Réservation confirmée",
+    delivery.event(confirmed.userEmail(), "Réservation confirmée",
         "Votre réservation de la salle " + confirmed.roomId() + " du " + confirmed.start().replace('T', ' ') + " est confirmée.");
     audit.log("BOOKING_VALIDATE", claims.email(), id);
     return ResponseEntity.ok(Map.of("message", "Reservation validee.", "booking", result.data().get(0)));

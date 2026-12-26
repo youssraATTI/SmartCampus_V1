@@ -32,8 +32,8 @@ class BookingServiceTest {
             "etudiant@ensa.ma",
             UserRole.ETUDIANT,
             "A-204",
-            "2026-12-10T10:00:00",
-            "2026-12-10T12:00:00",
+            java.time.LocalDate.now().plusDays(7) + "T10:00:00",
+            java.time.LocalDate.now().plusDays(7) + "T12:00:00",
             false,
             null);
     assertTrue(first.success());
@@ -43,8 +43,8 @@ class BookingServiceTest {
             "prof@ensa.ma",
             UserRole.PROFESSEUR,
             "A-204",
-            "2026-12-10T11:00:00",
-            "2026-12-10T13:00:00",
+            java.time.LocalDate.now().plusDays(7) + "T11:00:00",
+            java.time.LocalDate.now().plusDays(7) + "T13:00:00",
             false,
             null);
     assertFalse(second.success());
@@ -57,18 +57,14 @@ class BookingServiceTest {
         "a@ensa.ma",
         UserRole.ETUDIANT,
         "A-204",
-        "2030-01-01T10:00:00",
-        "2030-01-01T12:00:00",
+        java.time.LocalDate.now().plusDays(7) + "T10:00:00",
+        java.time.LocalDate.now().plusDays(7) + "T12:00:00",
         false,
         null);
-    bookingService.create(
-        "a@ensa.ma",
-        UserRole.ETUDIANT,
-        "A-105",
-        "2020-01-01T10:00:00",
-        "2020-01-01T12:00:00",
-        false,
-        null);
+    var yesterday = java.time.LocalDate.now().minusDays(1).atTime(10,0);
+    assertFalse(bookingService.create("a@ensa.ma", UserRole.ETUDIANT,"A-105",
+        yesterday.toString(), yesterday.plusHours(2).toString(),false,null).success());
+    bookingService.seedDemo("a@ensa.ma","ETUDIANT","A-105",yesterday,yesterday.plusHours(2),false,"CONFIRMED");
     assertEquals(1, bookingService.listFor("a@ensa.ma", UserRole.ETUDIANT, BookingService.HistoryFilter.UPCOMING).size());
     assertEquals(1, bookingService.listFor("a@ensa.ma", UserRole.ETUDIANT, BookingService.HistoryFilter.PAST).size());
     assertEquals(2, bookingService.listFor("a@ensa.ma", UserRole.ETUDIANT, BookingService.HistoryFilter.ALL).size());
@@ -80,8 +76,8 @@ class BookingServiceTest {
         "a@ensa.ma",
         UserRole.PROFESSEUR,
         "A-204",
-        "2030-06-01T10:00:00",
-        "2030-06-01T12:00:00",
+        java.time.LocalDate.now().plusDays(7) + "T10:00:00",
+        java.time.LocalDate.now().plusDays(7) + "T12:00:00",
         false,
         null);
     var stats = bookingService.occupancyStats();

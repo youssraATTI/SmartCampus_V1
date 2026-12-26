@@ -18,7 +18,8 @@
     if (!guardRoles(["ADMIN"])) throw new Error("role");
     mountApp("admin", "Administration", "Comptes utilisateurs, rôles et journal d'activité", async (main) => {
       main.innerHTML = `<div id="stats" class="grid-4"></div>
-        <div class="card"><h3 class="section-title">Creer un utilisateur</h3>
+        <div class="card"><h3 class="section-title">Créer un compte de personnel ou d’enseignant</h3>
+          <p>Pour un étudiant, passez par <a href="enrol.html">Scolarité</a> afin de vérifier son identité et de l’associer à sa promotion.</p>
           <div id="createAlert" hidden></div>
           <form id="createUser" class="grid-2" style="align-items:end">
             <div>
@@ -27,8 +28,8 @@
             </div>
             <div>
               <label>Role</label>
-              <select id="newRole"><option>ETUDIANT</option><option>PROFESSEUR</option><option>PERSONNEL</option><option>ADMIN</option></select>
-              <button class="btn btn-primary" type="submit">Creer</button>
+              <select id="newRole" required><option value="" selected disabled>Choisir un rôle</option><option>PROFESSEUR</option><option>PERSONNEL</option><option>ADMIN</option></select>
+              <button class="btn btn-primary" type="submit">Créer</button>
             </div>
           </form></div>
         <div class="card" id="audit-section">

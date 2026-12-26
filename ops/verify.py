@@ -48,11 +48,13 @@ api("/api/admin/audit", token=token, expected=403)
 api("/api/auth/forgot-password", {"email": account["email"]})
 code = subprocess.check_output(["docker","compose","exec","-T","api","cat","/dev/shm/campus-reset"], text=True).strip()
 assert len(code) == 43
+api("/api/profile",dict(notificationsEnabled=True),token,method="PUT")
 subprocess.run(["docker","compose","restart","api"], check=True)
 subprocess.run(["docker","compose","up","-d","--wait","--wait-timeout","210"], check=True)
 token = api("/api/auth/login", account)["token"]
 rows = api("/api/bookings", token=token)["bookings"]
 assert any(r["roomId"] == "AMPHI-A" and dt.datetime.fromisoformat(r["start"]) == start for r in rows)
+assert api("/api/profile",token=token)["notificationsEnabled"] is True
 assert confirmation in notifications(token)
 assert any(r["id"] == created["id"] and r["status"] == "CONFIRMED" for r in rows)
 assert event in audit(admin)
