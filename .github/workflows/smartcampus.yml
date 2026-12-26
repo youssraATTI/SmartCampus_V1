@@ -1,0 +1,25 @@
+name: SmartCampus verification
+on:
+  push:
+    branches: [feature/smartcampus-final-integration]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - run: mvn -B clean verify
+      - run: find frontend -name '*.js' -print0 | xargs -0 -n1 node --check
+      - if: hashFiles('ops/smoke.sh') != ''
+        run: bash ops/smoke.sh
+

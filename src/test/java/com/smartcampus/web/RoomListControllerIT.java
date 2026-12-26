@@ -40,21 +40,21 @@ class RoomListControllerIT {
 
   @Test
   void listRooms_asStudent_returnsAvailableRooms() throws Exception {
-    String token = loginToken("etudiant@ensa.ma", "motdepasse123");
+    String token = loginToken("samira.bennani@ensa.ma", "Samira2026!");
     mockMvc
         .perform(get("/api/rooms").header("Authorization", "Bearer " + token))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.count").value(4))
+        .andExpect(jsonPath("$.count").value(5))
         .andExpect(jsonPath("$.rooms[0].id").exists())
         .andExpect(jsonPath("$.rooms[0].manager").doesNotExist());
   }
 
   @Test
   void listRooms_buildingFilter() throws Exception {
-    String token = loginToken("prof@ensa.ma", "prof12345");
+    String token = loginToken("dr.elamine.hajji@ensa.ma", "Prof2026!");
     mockMvc
-        .perform(get("/api/rooms?building=Batiment%20A").header("Authorization", "Bearer " + token))
+        .perform(get("/api/rooms").param("building", "Batiment A").header("Authorization", "Bearer " + token))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.count").value(1));
+        .andExpect(jsonPath("$.count").value(2));
   }
 }

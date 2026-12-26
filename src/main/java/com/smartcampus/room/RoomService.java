@@ -15,9 +15,19 @@ import java.util.regex.Pattern;
 @Service
 public class RoomService {
 
+
+  @org.springframework.beans.factory.annotation.Autowired
+  void configureStorage(org.springframework.jdbc.core.JdbcTemplate db,
+      @org.springframework.beans.factory.annotation.Value("${campus.persistent:false}") boolean enabled) {
+    if (!enabled) return;
+    rooms = new com.smartcampus.persistence.CampusMap<>(db, "room", Room.class);
+    
+  }
+
+
   private static final Pattern ROOM_ID = Pattern.compile("^[A-Za-z0-9-]{1,20}$");
 
-  private final Map<String, Room> rooms = new LinkedHashMap<>();
+  private Map<String, Room> rooms = new LinkedHashMap<>();
 
   public RoomService() {}
 
@@ -83,6 +93,11 @@ public class RoomService {
   }
 
   public OperationResult upsert(Room room) {
+    if (room==null || room.name()==null || room.name().isBlank() || room.name().length()>160 ||
+        room.building()==null || room.building().isBlank() || room.building().length()>100 ||
+        room.capacity()<1 || room.capacity()>10000 || room.equipment()==null ||
+        room.equipment().stream().anyMatch(item->item==null || item.length()>100))
+      return OperationResult.invalid("Vérifiez le nom, le bâtiment, les équipements et la capacité.");
     if (!isValidId(room.id())) {
       return OperationResult.invalid("Identifiant de salle invalide.");
     }

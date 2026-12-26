@@ -13,7 +13,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
-import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -107,7 +106,7 @@ class SamiraSprint456Test {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json))
         .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.message").value(containsString("SC-57")));
+        .andExpect(jsonPath("$.message").value("Cette salle est déjà réservée sur ce créneau. Choisissez un autre horaire ou une autre salle."));
     mockMvc
         .perform(get("/api/profile/notifications").header("Authorization", "Bearer " + student))
         .andExpect(status().isOk())

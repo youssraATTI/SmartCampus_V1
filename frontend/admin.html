@@ -32,9 +32,11 @@
             </div>
           </form></div>
         <div class="card" id="audit-section">
-          <h3 class="section-title">Journal de securite (audit)
+          <h3 class="section-title">Journal de sécurité
             <input id="auditFilter" placeholder="Filtrer type ou e-mail..." style="max-width:220px;margin:0" />
           </h3>
+          <div id="actionResult" role="status" hidden></div>
+          <div id="blocked"></div>
           <div id="audit-table"></div>
         </div>
         <div class="card"><h3 class="section-title">Utilisateurs</h3><div id="users"></div></div>`;
@@ -103,20 +105,45 @@
         }
       });
 
+      async function accountAction(button, email, reset) {
+        if (!confirm((reset ? "Générer un code de réinitialisation pour " : "Débloquer ") + email + " ?")) return;
+        button.disabled = true;
+        const status = document.getElementById("actionResult");
+        try {
+          const r = await apiPost(reset ? "/api/auth/admin-reset" : "/api/admin/users/unlock", {email}, true);
+          showAlert(status, r.data?.message || apiMessage(r), r.ok ? "success" : "error");
+          if (r.ok) await Promise.all([loadUsers(), loadAudit()]);
+        } catch {
+          showAlert(status, "Vérifiez la connexion puis actualisez la page.", "error");
+        } finally {
+          button.disabled = false;
+          status.scrollIntoView({block:"center"});
+        }
+      }
       async function loadUsers() {
         const u = await apiGet("/api/admin/users");
         if (!u.ok) {
           document.getElementById("users").innerHTML = emptyState("Utilisateurs", apiMessage(u));
           return;
         }
+        const lockedUsers = (u.data.users || []).filter(x => String(x.locked) === "true");
+        const panel = document.getElementById("blocked");
+        panel.innerHTML = '<h4>Comptes bloqués (' + lockedUsers.length + ')</h4>' +
+          (lockedUsers.length ? lockedUsers.map(x =>
+            '<div class="room-card" style="display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">' +
+            '<strong style="margin-right:auto">' + escapeHtml(x.email) + '</strong>' +
+            '<button class="btn btn-primary btn-sm" data-u="' + escapeHtml(x.email) + '">Débloquer</button>' +
+            '<button class="btn btn-outline btn-sm" data-reset="' + escapeHtml(x.email) + '">Réinitialiser le mot de passe</button></div>'
+          ).join("") : '<p class="muted">Aucun compte bloqué actuellement.</p>');
+        panel.querySelectorAll("[data-reset]").forEach(b => b.onclick = () => accountAction(b, b.dataset.reset, true));
         document.getElementById("users").innerHTML =
           "<table class='data'><tr><th>E-mail</th><th>Role</th><th>Etat</th><th>Actions</th></tr>" +
           (u.data.users || [])
             .map((x) => {
               const locked = x.locked === "true" || x.locked === true;
               return `<tr><td>${escapeHtml(x.email)}</td><td>${escapeHtml(x.role)}</td><td>
-            ${locked ? "<span class='tag tag-busy'>Verrouille</span>" : "<span class='tag tag-ok'>Actif</span>"}</td><td>
-            ${locked ? `<button class="btn btn-primary btn-sm" data-u="${escapeHtml(x.email)}">Debloquer</button>` : `<button class="btn btn-outline btn-sm" data-l="${escapeHtml(x.email)}">Verrouiller</button>`}
+            ${locked ? "<span class='tag tag-busy'>Bloqué</span>" : "<span class='tag tag-ok'>Actif</span>"}</td><td>
+            ${locked ? `<button class="btn btn-primary btn-sm" data-u="${escapeHtml(x.email)}">Débloquer</button>` : `<button class="btn btn-outline btn-sm" data-l="${escapeHtml(x.email)}">Verrouiller</button>`}
             <select data-e="${escapeHtml(x.email)}"><option ${x.role === "ETUDIANT" ? "selected" : ""}>ETUDIANT</option>
             <option ${x.role === "PROFESSEUR" ? "selected" : ""}>PROFESSEUR</option>
             <option ${x.role === "PERSONNEL" ? "selected" : ""}>PERSONNEL</option>
@@ -126,22 +153,23 @@
             .join("") +
           "</table>";
         document.querySelectorAll("[data-u]").forEach((b) =>
-          b.addEventListener("click", async () => {
-            await apiPost("/api/admin/users/unlock", { email: b.dataset.u }, true);
-            loadUsers();
-          })
+          b.addEventListener("click", () => accountAction(b, b.dataset.u, false))
         );
         document.querySelectorAll("[data-l]").forEach((b) =>
           b.addEventListener("click", async () => {
             if (!confirm("Verrouiller " + b.dataset.l + " ?")) return;
-            await apiPost("/api/admin/users/lock", { email: b.dataset.l }, true);
+            const locked = await apiPost("/api/admin/users/lock", { email: b.dataset.l }, true);
+            if (!locked.ok) alert(apiMessage(locked));
+            await loadAudit();
             loadUsers();
           })
         );
         document.querySelectorAll("[data-r]").forEach((b) =>
           b.addEventListener("click", async () => {
             const sel = document.querySelector(`select[data-e="${CSS.escape(b.dataset.r)}"]`);
-            await apiPut("/api/admin/users/role", { email: b.dataset.r, role: sel.value });
+            const response = await apiPut("/api/admin/users/role", { email: b.dataset.r, role: sel.value });
+            if (!response.ok) alert(apiMessage(response));
+            await loadAudit();
             loadUsers();
           })
         );

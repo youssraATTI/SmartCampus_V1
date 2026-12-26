@@ -16,3 +16,9 @@ tfplan*
 *.tfvars
 *.tfvars.json
 crash.log
+
+
+.env.demo
+.vault_pass
+**/inventaire/hosts.ini
+infra/terraform-tp7/noeud/cle.pub

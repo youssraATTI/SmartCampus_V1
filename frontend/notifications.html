@@ -17,12 +17,38 @@
     mountApp("notif", "Notifications", "Confirmations, rappels et messages du campus", async (main) => {
       main.innerHTML = `<div class="card">
         <h3 class="section-title">
-          Boite de reception
+          Boîte de réception
           <button class="btn btn-outline btn-sm" type="button" id="markAll">Tout marquer lu</button>
         </h3>
         <div id="list" class="muted">Chargement...</div>
       </div>`;
 
+      if (["ADMIN","PERSONNEL"].includes(getRole())) {
+        main.insertAdjacentHTML("afterbegin", `<form class="card" id="publish">
+          <h3 class="section-title">Publier une annonce</h3>
+          <p class="muted">Tous les comptes SmartCampus recevront cette annonce.</p>
+          <label for="subject">Titre</label><input id="subject" required maxlength="100">
+          <label for="content">Message</label>
+          <textarea id="content" required maxlength="1000" rows="4" style="width:100%;padding:12px;border-radius:8px;border:1px solid #cbd5e1;font:inherit"></textarea>
+          <div id="publishStatus" role="status" hidden></div>
+          <button class="btn btn-primary" type="submit">Publier pour tous</button>
+        </form>`);
+        document.getElementById("publish").onsubmit = async e => {
+          e.preventDefault();
+          const form = e.currentTarget;
+          if (!confirm("Diffuser cette annonce à tout le campus ?")) return;
+          const button = form.querySelector("button");
+          button.disabled = true;
+          try {
+            const r = await apiPost("/api/admin/announcements", {
+              title: document.getElementById("subject").value.trim(),
+              message: document.getElementById("content").value.trim()
+            }, true);
+            showAlert(document.getElementById("publishStatus"), apiMessage(r), r.ok ? "success" : "error");
+            if (r.ok) { form.reset(); await load(); }
+          } finally { button.disabled = false; }
+        };
+      }
       async function load() {
         const list = document.getElementById("list");
         const r = await apiGet("/api/profile/notifications");
@@ -49,9 +75,8 @@
 
       document.getElementById("markAll").addEventListener("click", async () => {
         const r = await apiPost("/api/profile/notifications/read-all", {}, true);
-        if (!r.ok && r.status !== 404) alert(apiMessage(r));
-        await refreshNotifUnread();
-        load();
+        if (!r.ok) return alert(apiMessage(r));
+        location.reload();
       });
       await load();
     });

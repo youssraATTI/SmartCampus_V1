@@ -42,7 +42,7 @@ class RoomControllerIT {
 
   @Test
   void room_asStudent_hidesStaffFields() throws Exception {
-    String token = tokenFor("etudiant@ensa.ma", "motdepasse123");
+    String token = tokenFor("samira.bennani@ensa.ma", "Samira2026!");
 
     mockMvc
         .perform(get("/api/rooms/A-204").header("Authorization", "Bearer " + token))
@@ -55,7 +55,7 @@ class RoomControllerIT {
 
   @Test
   void room_asProfessor_showsStaffFields() throws Exception {
-    String token = tokenFor("prof@ensa.ma", "prof12345");
+    String token = tokenFor("dr.elamine.hajji@ensa.ma", "Prof2026!");
 
     mockMvc
         .perform(get("/api/rooms/A-204").header("Authorization", "Bearer " + token))
@@ -66,7 +66,7 @@ class RoomControllerIT {
 
   @Test
   void room_unknownId_returns404WithMessage() throws Exception {
-    String token = tokenFor("etudiant@ensa.ma", "motdepasse123");
+    String token = tokenFor("samira.bennani@ensa.ma", "Samira2026!");
 
     mockMvc
         .perform(get("/api/rooms/Z-999").header("Authorization", "Bearer " + token))
@@ -76,7 +76,7 @@ class RoomControllerIT {
 
   @Test
   void room_invalidId_returns400WithMessage() throws Exception {
-    String token = tokenFor("etudiant@ensa.ma", "motdepasse123");
+    String token = tokenFor("samira.bennani@ensa.ma", "Samira2026!");
 
     mockMvc
         .perform(get("/api/rooms/A_101").header("Authorization", "Bearer " + token))
@@ -84,3 +84,4 @@ class RoomControllerIT {
         .andExpect(jsonPath("$.message").value("Identifiant de salle invalide."));
   }
 }
+

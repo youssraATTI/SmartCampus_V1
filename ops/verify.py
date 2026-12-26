@@ -1,0 +1,150 @@
+"""Regression check for a disposable local Compose project only."""
+import datetime as dt
+import json
+import os
+import subprocess
+import urllib.error
+import urllib.request
+
+if not os.environ.get("COMPOSE_PROJECT_NAME", "").startswith("scverify"):
+    raise SystemExit("Use bash ops/smoke.sh")
+
+base = "http://127.0.0.1:18090"
+def api(path, data=None, token=None, expected=200, method=None):
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    body = None if data is None else json.dumps(data).encode()
+    try:
+        result = urllib.request.urlopen(urllib.request.Request(base+path, body, headers, method=method), timeout=15)
+    except urllib.error.HTTPError as error:
+        result = error
+    with result:
+        if result.status != expected:
+            raise RuntimeError(f"{path}: {result.status} (expected {expected})")
+        return json.load(result)
+
+with urllib.request.urlopen(base+"/index.html", timeout=10) as page:
+    assert b"SmartCampus" in page.read()
+account = {"email":"samira.bennani@ensa.ma", "password":"Samira2026!"}
+token = api("/api/auth/login", account)["token"]
+start = dt.datetime.now().replace(microsecond=0) + dt.timedelta(days=7)
+booking = dict(roomId="AMPHI-A", start=start.isoformat(),
+               end=(start+dt.timedelta(hours=1)).isoformat(), recurring=False)
+created = api("/api/bookings", booking, token, 201)["bookings"][0]
+api("/api/bookings", booking, token, 409)
+admin = api("/api/auth/login", {"email":"admin@ensa.ma","password":"admin12345"})["token"]
+api("/api/bookings/" + created["id"] + "/validate", {}, admin)
+def notifications(jwt):
+    return api("/api/profile/notifications", token=jwt)["items"]
+confirmation = next(n for n in notifications(token)
+                    if n["subject"] == "Réservation confirmée" and "AMPHI-A" in n["body"])
+assert confirmation not in notifications(admin)
+def audit(jwt):
+    return api("/api/admin/audit", token=jwt)["events"]
+
+event = next(e for e in audit(admin) if e["type"] == "BOOKING_VALIDATE" and e["details"] == created["id"])
+api("/api/admin/audit", token=token, expected=403)
+api("/api/auth/forgot-password", {"email": account["email"]})
+code = subprocess.check_output(["docker","compose","exec","-T","api","cat","/dev/shm/campus-reset"], text=True).strip()
+assert len(code) == 43
+subprocess.run(["docker","compose","restart","api"], check=True)
+subprocess.run(["docker","compose","up","-d","--wait","--wait-timeout","210"], check=True)
+token = api("/api/auth/login", account)["token"]
+rows = api("/api/bookings", token=token)["bookings"]
+assert any(r["roomId"] == "AMPHI-A" and dt.datetime.fromisoformat(r["start"]) == start for r in rows)
+assert confirmation in notifications(token)
+assert any(r["id"] == created["id"] and r["status"] == "CONFIRMED" for r in rows)
+assert event in audit(admin)
+reset = {"token":code,"newPassword":"TemporaryDemo2026!"}
+api("/api/auth/reset-password", reset)
+api("/api/auth/reset-password", reset, expected=400)
+api("/api/auth/login", dict(account, password=reset["newPassword"]))
+print("Audit and single-use reset after restart OK")
+print("UI, login, booking, conflict, confirmation and notification after restart OK")
+
+assert any(n["subject"] == "Mot de passe réinitialisé" for n in notifications(token))
+prof = api("/api/auth/login", {"email":"dr.elamine.hajji@ensa.ma","password":"Prof2026!"})["token"]
+who = dict(first="Nora", last="Exemple", track="MGSI", year=3)
+api("/api/auth/register",dict(email="libre@ensa.ma",password="Test1234!"),expected=403)
+ref = api("/api/school/requests", dict(student=who,contact="demo@example.org",problem="Accès"),expected=201)["reference"]
+api("/api/school/requests",token=token,expected=403)
+decision = dict(email="nora.exemple@ensa.ma",verified=True)
+api("/api/school/requests/"+ref,dict(decision,verified=False),admin,400)
+issued = api("/api/school/requests/"+ref,decision,admin)
+api("/api/school/requests/"+ref,decision,admin,409)
+api("/api/auth/reset-password",dict(token=issued["code"],newPassword="DemoPass2026!"))
+newjwt=api("/api/auth/login",dict(email=decision["email"],password="DemoPass2026!"))["token"]
+session=dict(booking,room="A-204",group="MGSI3",module="DevOps",type="TP")
+api("/api/school/sessions",session,prof)
+assert any(s["module"]=="DevOps" for s in api("/api/school/me",token=newjwt)["sessions"])
+api("/api/school/sessions",dict(session,room="B-LAB1"),prof,409)
+assert api("/api/bookings/courses",token=prof)["count"] >= 1
+assert any(n["subject"]=="Nouvelle séance" for n in notifications(newjwt))
+lesson=next(s for s in api("/api/school/me",token=newjwt)["sessions"] if s["module"]=="DevOps")
+api("/api/bookings/"+lesson["id"], token=prof, method="DELETE")
+assert not api("/api/school/me",token=newjwt)["sessions"]
+assert any(n["subject"]=="Séance annulée" for n in notifications(newjwt))
+print("Enrolment, activation, lessons, collision and cancellation OK")
+assert "/api/bookings/{id}" in api("/v3/api-docs")["paths"]
+with urllib.request.urlopen(base+"/swagger-ui/index.html") as page:
+    assert b"Swagger UI" in page.read()
+api("/api/admin/dashboard", token=admin)
+api("/api/admin/export", token=token, expected=403)
+assert "AMPHI-A" in api("/api/admin/export", token=admin)["byRoom"]
+api("/api/admin/announcements", {"title":"Test","message":"Session ouverte"}, admin)
+assert any(n["subject"] == "Annonce · Test" for n in notifications(token))
+path = "/api/bookings/" + created["id"]
+later = dict(booking, start=(start+dt.timedelta(hours=3)).isoformat(),
+             end=(start+dt.timedelta(hours=4)).isoformat())
+api("/api/bookings", later, token, 201)
+api(path, later, token, 409, "PUT")
+updated = api(path, dict(booking, end=(start+dt.timedelta(hours=2)).isoformat()), token, method="PUT")
+assert updated["booking"]["status"] == "PENDING"
+target = {"email":account["email"]}
+api("/api/admin/users/lock", target, admin)
+def locked():
+    return next(x["locked"] for x in api("/api/admin/users",token=admin)["users"] if x["email"] == target["email"])
+assert str(locked()).lower() == "true"
+api("/api/auth/admin-reset",target,admin)
+api("/api/admin/users/unlock",target,admin)
+assert str(locked()).lower() == "false"
+api("/api/auth/login",dict(account,password=reset["newPassword"]))
+assert {"BOOKING_EDIT","STATS_EXPORT","DASHBOARD_VIEW","ANNOUNCEMENT","USER_UNLOCK","ADMIN_RESET"} <= {e["type"] for e in audit(admin)}
+print("SC-25/36/38/40/44/52 and account recovery OK")
+api("/api/profile/notifications/read-all", {}, token)
+assert notifications(token) and all(n["read"] for n in notifications(token))
+assert any(not n["read"] for n in notifications(admin))
+
+# SC-21/30/35/39: actual PostgreSQL and role isolation, in a disposable Compose stack.
+wait="/api/bookings/waitlist"
+api(wait,booking,admin,403)
+api(wait,booking,token,422)
+api(wait,dict(booking,roomId="inconnue"),newjwt,400)
+api(wait,dict(booking,start="2020-01-01T12:00"),newjwt,400)
+api(wait,booking,newjwt,201)
+api(wait,booking,newjwt,200)
+entries=api(wait,token=newjwt)["waitlist"]
+assert len(entries)==1 and "owner" not in entries[0]
+assert api(wait,token=token)["waitlist"]==[]
+api(wait+"/"+entries[0]["id"],token=token,expected=404,method="DELETE")
+api(wait+"/"+entries[0]["id"],token=newjwt,method="DELETE")
+api(wait,booking,newjwt,201)
+subprocess.run(["docker","compose","restart","api"], check=True)
+subprocess.run(["docker","compose","up","-d","--wait","--wait-timeout","210"], check=True)
+assert len(api(wait,token=newjwt)["waitlist"])==1
+api(path,token=admin,method="DELETE")
+assert not api(wait,token=newjwt)["waitlist"]
+assert any(n["subject"]=="Créneau libéré" for n in notifications(newjwt))
+assert any(n["subject"]=="Réservation annulée" for n in notifications(token))
+api("/api/admin/rooms/catalog-export",token=newjwt,expected=403)
+assert api("/api/admin/rooms/catalog-export",token=admin)["rooms"]
+rooms=api("/api/rooms?minCapacity=100&equipment=videoprojecteur",token=token)["rooms"]
+assert rooms and all(x["capacity"]>=100 and any("videoprojecteur" in e.lower() for e in x["equipment"]) for x in rooms)
+api("/api/admin/users/role",dict(email=decision["email"],role="PERSONNEL"),admin,method="PUT")
+api(wait,token=newjwt,expected=401)
+changed=api("/api/auth/login",dict(email=decision["email"],password="DemoPass2026!"))["token"]
+assert any(n["subject"]=="Changement de rôle" for n in notifications(changed))
+assert api("/api/admin/rooms/catalog-export",token=changed)["rooms"]
+assert {"ROOM_EXPORT","ROLE_CHANGE","WAIT_JOIN","WAIT_NOTIFY","WAIT_LEAVE"} <= {e["type"] for e in audit(admin)}
+print("SC-21 SC-30 SC-35 SC-39: waitlist persistence, privacy, export and notifications OK")

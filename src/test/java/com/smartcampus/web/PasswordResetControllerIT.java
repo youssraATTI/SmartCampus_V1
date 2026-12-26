@@ -15,6 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class PasswordResetControllerIT {
 
+  @Autowired com.smartcampus.service.LoginService users;
   @Autowired MockMvc mockMvc;
   @Autowired PasswordResetService passwordResetService;
 
@@ -27,7 +28,7 @@ class PasswordResetControllerIT {
   @Test
   void forgotPassword_answersTheSameForUnknownEmail() throws Exception {
     postJson("/api/auth/forgot-password", "{\"email\":\"inconnu@ensa.ma\"}", 200);
-    postJson("/api/auth/forgot-password", "{\"email\":\"etudiant@ensa.ma\"}", 200);
+    postJson("/api/auth/forgot-password", "{\"email\":\"samira.bennani@ensa.ma\"}", 200);
   }
 
   @Test
@@ -38,8 +39,7 @@ class PasswordResetControllerIT {
 
   @Test
   void resetPassword_fullFlow_allowsLoginWithNewPassword() throws Exception {
-    postJson(
-        "/api/auth/register", "{\"email\":\"it.reset@ensa.ma\",\"password\":\"ancienmdp123\"}", 201);
+    users.registerUser("it.reset@ensa.ma","ancienmdp123","ETUDIANT");
     String token = passwordResetService.requestReset("it.reset@ensa.ma").orElseThrow();
 
     postJson(
@@ -53,3 +53,4 @@ class PasswordResetControllerIT {
         "/api/auth/login", "{\"email\":\"it.reset@ensa.ma\",\"password\":\"ancienmdp123\"}", 401);
   }
 }
+

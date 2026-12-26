@@ -1,47 +1,40 @@
-# TP4 — api + PostgreSQL (services joignables par nom DNS: postgres)
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: smartcampus-postgres
     environment:
       POSTGRES_DB: smartcampus
       POSTGRES_USER: smartcampus
-      POSTGRES_PASSWORD: smartcampus
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Definir DB_PASSWORD}
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U smartcampus -d smartcampus"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
-
+      test: ["CMD", "pg_isready", "-U", "smartcampus", "-d", "smartcampus"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
   api:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    image: smartcampus:1.0
-    container_name: smartcampus-api
+    build: .
+    image: ${CAMPUS_IMAGE:-smartcampus:integration}
     ports:
-      - "8080:8080"
+      - "127.0.0.1:${CAMPUS_PORT:-8090}:8080"
     environment:
-      SERVER_PORT: "8080"
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/smartcampus
       SPRING_DATASOURCE_USERNAME: smartcampus
-      SPRING_DATASOURCE_PASSWORD: smartcampus
-      SMARTCAMPUS_JWT_SECRET: change-me-docker-dev-secret-32ch
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?Definir DB_PASSWORD}
+      SMARTCAMPUS_JWT_SECRET: ${SMARTCAMPUS_JWT_SECRET:?Definir SMARTCAMPUS_JWT_SECRET}
+      CAMPUS_DEMO_MAILBOX: "true"
+      CAMPUS_PERSISTENT: "true"
     volumes:
       - api-logs:/app/logs
     depends_on:
       postgres:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "pgrep -f app.jar >/dev/null || exit 1"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-      start_period: 40s
-
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/health"]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+      start_period: 30s
 volumes:
   postgres-data:
   api-logs:

@@ -1,0 +1,18 @@
+server {
+    listen 80 default_server;
+    server_name {{ inventory_hostname }};
+{% if campus_proxy | default(false) | bool %}
+    location / {
+        resolver 127.0.0.11 valid=10s;
+        set $backend api:8080;
+        proxy_pass http://$backend;
+        proxy_set_header Host $http_host;
+    }
+{% else %}
+    root /var/www/{{ nginx_app_name }};
+    index index.html;
+{% endif %}
+{% if nginx_entete_serveur %}
+    add_header X-Serveur "{{ inventory_hostname }}";
+{% endif %}
+}

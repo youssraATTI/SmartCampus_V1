@@ -148,4 +148,22 @@ async function renderRoleDashboard(main) {
       btn.href = "rooms.html?q=" + encodeURIComponent(inp.value.trim());
     });
   }
+
+  if (role === "PROFESSEUR") {
+    const stats = await apiGet("/api/bookings/courses");
+    if (stats.ok) {
+      const {count, minutes, upcoming} = stats.data;
+      extra.insertAdjacentHTML("afterbegin", `<section class="panel" style="margin-bottom:18px">
+        <div class="panel-head"><h3>Mes cours</h3><a href="school.html">Planning</a></div>
+        <p class="muted">Séances programmées dans Cours et planning, toutes périodes confondues.</p>
+        <div class="kpi-grid">
+          <div class="stat-card"><h3>${count}</h3><p>Séances confirmées</p></div>
+          <div class="stat-card"><h3>${upcoming}</h3><p>À venir</p></div>
+          <div class="stat-card"><h3>${Math.floor(minutes/60)} h ${String(minutes%60).padStart(2,"0")}</h3><p>Durée réservée</p></div>
+        </div></section>`);
+    }
+  }
+  if (["ADMIN","PERSONNEL"].includes(role)) {
+    extra.insertAdjacentHTML("afterbegin", '<p><a class="btn btn-primary" href="notifications.html">Publier une annonce</a></p>');
+  }
 }

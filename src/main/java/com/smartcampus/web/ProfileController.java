@@ -65,5 +65,13 @@ public class ProfileController {
     return ResponseEntity.ok(Map.of("items", notifications.forUser(claims.email())));
   }
 
+  @org.springframework.web.bind.annotation.PostMapping("/notifications/read-all")
+  public ResponseEntity<?> readAll(@RequestHeader(value="Authorization",required=false) String auth) {
+    var c = jwtAuth.parseBearer(auth);
+    if (c == null) return ResponseEntity.status(401).build();
+    notifications.markRead(c.email());
+    return ResponseEntity.ok(Map.of("message","Notifications marquées comme lues."));
+  }
+
   public record PasswordBody(String currentPassword, String newPassword) {}
 }

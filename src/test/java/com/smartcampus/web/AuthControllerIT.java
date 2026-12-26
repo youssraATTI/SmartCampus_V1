@@ -25,7 +25,7 @@ class AuthControllerIT {
         .perform(
             post("/api/auth/login")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"email\":\"etudiant@ensa.ma\",\"password\":\"motdepasse123\"}"))
+                .content("{\"email\":\"samira.bennani@ensa.ma\",\"password\":\"Samira2026!\"}"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.token").isNotEmpty())
         .andExpect(jsonPath("$.role").value("ETUDIANT"));
@@ -38,7 +38,7 @@ class AuthControllerIT {
             .perform(
                 post("/api/auth/login")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"email\":\"etudiant@ensa.ma\",\"password\":\"motdepasse123\"}"))
+                    .content("{\"email\":\"samira.bennani@ensa.ma\",\"password\":\"Samira2026!\"}"))
             .andReturn()
             .getResponse()
             .getContentAsString();

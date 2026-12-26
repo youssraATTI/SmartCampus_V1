@@ -20,16 +20,141 @@ import java.util.concurrent.ConcurrentHashMap;
 @Service
 public class BookingService {
 
+  private org.springframework.jdbc.core.JdbcTemplate sharedDb;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  void configureStorage(org.springframework.jdbc.core.JdbcTemplate db,
+      @org.springframework.beans.factory.annotation.Value("${campus.persistent:false}") boolean enabled) {
+    if (!enabled) return;
+    sharedDb = db;
+    waits = new com.smartcampus.persistence.CampusMap<>(db,"booking-wait",Wait.class);
+    timetable = new com.smartcampus.persistence.CampusMap<>(db,"school-session",Lesson.class);
+    store = new com.smartcampus.persistence.CampusMap<>(db, "booking", Reservation.class);
+    
+  }
+
+
   private final RoomService roomService;
   private final LoginService loginService;
-  private final Map<String, Reservation> store = new ConcurrentHashMap<>();
+  private Map<String, Reservation> store = new ConcurrentHashMap<>();
 
   public BookingService(RoomService roomService, LoginService loginService) {
     this.roomService = roomService;
     this.loginService = loginService;
   }
 
+  public record Lesson(String group,String module,String teacher,String type) {}
+  private Map<String,Lesson> timetable = new ConcurrentHashMap<>();
+
+  public List<Map<String,String>> lessons(String group,String email,UserRole role) {
+    List<Map<String,String>> out=new ArrayList<>();
+    timetable.forEach((id,l)->{
+      if(role==UserRole.ETUDIANT && !group.equals(l.group())) return;
+      Reservation r=store.get(id);
+      if(r==null || !"CONFIRMED".equals(r.status()) ||
+          (role==UserRole.PROFESSEUR && !email.equalsIgnoreCase(r.userEmail()))) return;
+      out.add(Map.of("id",id,"group",l.group(),"module",l.module(),"type",l.type(),
+          "teacher",l.teacher(),"start",r.start(),"end",r.end(),"room",r.roomId()));
+    });
+    out.sort(java.util.Comparator.comparing(row->row.get("start")));
+    return out;
+  }
+
+  public Lesson lessonFor(String id) { return timetable.get(id); }
+
+  private boolean busy(String group,String email,LocalDateTime from,LocalDateTime to,String exclude) {
+    for(var r:store.values()) {
+      if(r.id().equals(exclude) || "CANCELLED".equals(r.status())) continue;
+      Lesson l=timetable.get(r.id());
+      if((r.userEmail().equalsIgnoreCase(email) || (l!=null && group.equals(l.group())))
+          && from.isBefore(parse(r.end())) && to.isAfter(parse(r.start()))) return true;
+    }
+    return false;
+  }
+
+  @org.springframework.transaction.annotation.Transactional
+  public synchronized Result schedule(Programme.Module module,String type,String room,String start,String end) {
+    if(sharedDb!=null) sharedDb.execute("select pg_advisory_xact_lock(703)");
+    var from=parse(start); var to=parse(end);
+    if(from==null || to==null || !from.isAfter(LocalDateTime.now()) || !to.isAfter(from)
+        || !from.toLocalDate().equals(to.toLocalDate()) || room==null ||
+        !roomService.findById(room).map(x->x.available()).orElse(false))
+      return Result.bad("Choisissez une salle ouverte et un créneau futur sur une même journée.");
+    if(busy(module.group(),module.email(),from,to,"")) return Result.conflict("Promotion ou enseignant déjà occupé.");
+    Result result=create(module.email(),UserRole.PROFESSEUR,room,start,end,false,null);
+    if(result.success()) timetable.put(result.data().get(0).id(),new Lesson(module.group(),module.name(),module.teacher(),type));
+    return result;
+  }
+
+  // SC-30 / SC-58, based on Fané's PR #50. Only expose a user's own requests.
+  public record Wait(String id,String roomId,String start,String end,String owner) {}
+  private Map<String,Wait> waits = new ConcurrentHashMap<>();
+  @org.springframework.beans.factory.annotation.Autowired
+  private com.smartcampus.notification.NotificationService inbox;
+  @org.springframework.beans.factory.annotation.Autowired
+  private com.smartcampus.audit.AuditService audit;
+
+  private void lockSchedule() {
+    if(sharedDb!=null) sharedDb.execute("select pg_advisory_xact_lock(703)");
+  }
+
+  @org.springframework.transaction.annotation.Transactional
+  public synchronized int joinWaitlist(String room, String start, String end, String email) {
+    lockSchedule();
+    var from=parse(start); var to=parse(end);
+    if(from==null || to==null || !from.isAfter(LocalDateTime.now()) || !to.isAfter(from)
+        || !roomService.findById(room).map(r->r.available()).orElse(false)) return 400;
+    String rid=room.toUpperCase(Locale.ROOT);
+    if(!hasOverlap(rid,from,to,null)) return 409;
+    for(var r:store.values()) {
+      if(r.userEmail().equalsIgnoreCase(email) && r.roomId().equalsIgnoreCase(rid)
+          && !"CANCELLED".equals(r.status()) && from.isBefore(parse(r.end())) && to.isAfter(parse(r.start()))) return 422;
+    }
+    for(var w:waits.values()) {
+      if(w.owner().equalsIgnoreCase(email) && w.roomId().equals(rid)
+          && w.start().equals(from.toString()) && w.end().equals(to.toString())) return 200;
+    }
+    String id=UUID.randomUUID().toString();
+    waits.put(id,new Wait(id,rid,from.toString(),to.toString(),email));
+    audit.log("WAIT_JOIN",email,id+" "+rid);
+    inbox.notify(email,"Liste d’attente",rid+" · "+from.toString().replace('T',' ')+" — Vous serez prévenu si le créneau se libère.");
+    return 201;
+  }
+
+  public List<Map<String,String>> getWaitlist(String owner) {
+    return waits.values().stream().filter(w->w.owner().equalsIgnoreCase(owner) && parse(w.start()).isAfter(LocalDateTime.now()))
+        .sorted(java.util.Comparator.comparing(Wait::start))
+        .map(w->Map.of("id",w.id(),"roomId",w.roomId(),"start",w.start(),"end",w.end())).toList();
+  }
+
+  @org.springframework.transaction.annotation.Transactional
+  public synchronized boolean leaveWaitlist(String id,String email) {
+    lockSchedule();
+    Wait w=waits.get(id);
+    if(w==null || !w.owner().equalsIgnoreCase(email)) return false;
+    waits.remove(id);
+    audit.log("WAIT_LEAVE",email,id);
+    return true;
+  }
+
+  private void releaseWaits(String room) {
+    var now=LocalDateTime.now();
+    for(var w:new ArrayList<>(waits.values())) {
+      if(!parse(w.start()).isAfter(now)) { waits.remove(w.id()); continue; }
+      if(!w.roomId().equalsIgnoreCase(room) || hasOverlap(room,parse(w.start()),parse(w.end()),null)) continue;
+      boolean open=roomService.findById(room).map(r->r.available()).orElse(false);
+      inbox.notify(w.owner(),open?"Créneau libéré":"Salle indisponible",
+          room+" · "+w.start().replace('T',' ')+" — "+(open?
+          "Revenez dans Réservations pour faire votre demande. Ce créneau ne vous est pas réservé.":
+          "La salle est fermée. Choisissez une autre salle."));
+      waits.remove(w.id());
+      audit.log("WAIT_NOTIFY",w.owner(),w.id());
+    }
+  }
+
   public void clearAll() {
+    timetable.clear();
+    waits.clear();
     store.clear();
   }
 
@@ -59,7 +184,8 @@ public class BookingService {
     store.put(id, r);
   }
 
-  public Result create(
+  @org.springframework.transaction.annotation.Transactional
+  public synchronized Result create(
       String actorEmail,
       UserRole role,
       String roomId,
@@ -67,6 +193,7 @@ public class BookingService {
       String end,
       boolean recurring,
       String assigneeEmail) {
+    if (sharedDb != null) sharedDb.execute("select pg_advisory_xact_lock(703)");
     String beneficiary = resolveBeneficiary(actorEmail, role, assigneeEmail);
     if (beneficiary == null) {
       if (role == UserRole.ADMIN) {
@@ -75,8 +202,8 @@ public class BookingService {
       return Result.bad("Utilisateur inconnu ou e-mail invalide.");
     }
     String userEmail = beneficiary;
-    if (roomService.findById(roomId).isEmpty()) {
-      return Result.bad("Salle introuvable.");
+    if (!roomService.findById(roomId).map(room -> room.available()).orElse(false)) {
+      return Result.bad("Salle introuvable ou fermée.");
     }
     LocalDateTime startDt = parse(start);
     LocalDateTime endDt = parse(end);
@@ -86,23 +213,28 @@ public class BookingService {
     if (!endDt.isAfter(startDt)) {
       return Result.bad("La fin doit etre apres le debut.");
     }
-    if (role == UserRole.ETUDIANT && recurring) {
-      return Result.bad("La recurrence est reservee aux professeurs (SC-55).");
+    if (!startDt.isAfter(LocalDateTime.now())) return Result.bad("Choisissez un créneau futur.");
+    if (recurring && endDt.isAfter(startDt.plusWeeks(1))) return Result.bad("Les occurrences se chevauchent.");
+    if (role != UserRole.PROFESSEUR && recurring) {
+      return Result.bad("Seuls les professeurs peuvent créer une réservation récurrente.");
     }
     String rid = roomId.toUpperCase(Locale.ROOT);
     if (hasOverlap(rid, startDt, endDt, null)) {
-      return Result.conflict("Conflit : la salle est deja reservee sur ce creneau (SC-57).");
+      return Result.conflict("Cette salle est déjà réservée sur ce créneau. Choisissez un autre horaire ou une autre salle.");
     }
     List<Reservation> created = new ArrayList<>();
     String status = bookingStatusFor(role, actorEmail, userEmail);
+    int occurrences = recurring && role == UserRole.PROFESSEUR ? 4 : 1;
+    for (int i = 1; i < occurrences; i++) {
+      if (hasOverlap(rid, startDt.plusWeeks(i), endDt.plusWeeks(i), null)) {
+        return Result.conflict("Conflit sur une occurrence recurrente (semaine +" + i + ").");
+      }
+    }
     created.add(save(userEmail, rid, startDt, endDt, recurring, status));
-    if (recurring && role == UserRole.PROFESSEUR) {
-      for (int i = 1; i < 4; i++) {
+    if (occurrences > 1) {
+      for (int i = 1; i < occurrences; i++) {
         LocalDateTime rs = startDt.plusWeeks(i);
         LocalDateTime re = endDt.plusWeeks(i);
-        if (hasOverlap(rid, rs, re, null)) {
-          return Result.conflict("Conflit sur une occurrence recurrente (semaine +" + i + ").");
-        }
         created.add(save(userEmail, rid, rs, re, true, status));
       }
     }
@@ -182,11 +314,54 @@ public class BookingService {
     return Optional.ofNullable(store.get(id));
   }
 
-  public Result cancel(String id, String userEmail, UserRole role) {
+  @org.springframework.transaction.annotation.Transactional
+  public synchronized Result edit(String id, String actor, UserRole role, String roomId, String start, String end) {
+    if (sharedDb != null) sharedDb.execute("select pg_advisory_xact_lock(703)");
+    Reservation r = store.get(id);
+    if (r == null) return Result.bad("Réservation introuvable.");
+    if (!r.userEmail().equalsIgnoreCase(actor) && role != UserRole.ADMIN && role != UserRole.PERSONNEL)
+      return Result.forbidden("Modification non autorisée.");
+    LocalDateTime from = parse(start), to = parse(end), now = LocalDateTime.now();
+    if ("CANCELLED".equals(r.status()) || !parse(r.start()).isAfter(now))
+      return Result.bad("Cette réservation est annulée ou déjà commencée.");
+    if (from == null || to == null || !from.isAfter(now) || !to.isAfter(from))
+      return Result.bad("Choisissez un créneau futur avec une fin après le début.");
+    if (!r.roomId().equalsIgnoreCase(roomId) || !roomService.findById(r.roomId()).map(x -> x.available()).orElse(false))
+      return Result.bad("La salle initiale doit être disponible.");
+    Lesson lesson=timetable.get(id);
+    if(lesson!=null && (!from.toLocalDate().equals(to.toLocalDate()) || busy(lesson.group(),r.userEmail(),from,to,id)))
+      return Result.conflict("Promotion ou enseignant indisponible sur ce créneau.");
+    if (hasOverlap(r.roomId(), from, to, id)) return Result.conflict("Ce créneau est déjà réservé.");
+    String status = role == UserRole.ETUDIANT ? "PENDING" : r.status();
+    Reservation updated = new Reservation(id, r.roomId(), r.userEmail(), from.toString(), to.toString(),
+        status, r.recurring(), r.createdAt());
+    store.put(id, updated);
+    releaseWaits(r.roomId());
+    return Result.ok(List.of(updated));
+  }
+
+  public Map<String, Object> courseStats(String email) {
+    long minutes = 0;
+    int count = 0, upcoming = 0;
+    var now = LocalDateTime.now();
+    for (Reservation r : store.values()) {
+      if (!r.userEmail().equalsIgnoreCase(email) || !"CONFIRMED".equals(r.status())) continue;
+      count++;
+      if (parse(r.start()).isAfter(now)) upcoming++;
+      minutes += java.time.Duration.between(parse(r.start()), parse(r.end())).toMinutes();
+    }
+    return Map.of("count", count, "upcoming", upcoming, "minutes", minutes);
+  }
+
+  @org.springframework.transaction.annotation.Transactional
+  public synchronized Result cancel(String id, String userEmail, UserRole role) {
+    if (sharedDb != null) sharedDb.execute("select pg_advisory_xact_lock(703)");
     Reservation r = store.get(id);
     if (r == null) {
       return Result.bad("Reservation introuvable.");
     }
+    if ("CANCELLED".equals(r.status()) || !parse(r.start()).isAfter(LocalDateTime.now()))
+      return Result.bad("Cette réservation est déjà annulée ou commencée.");
     boolean owner = r.userEmail().equalsIgnoreCase(userEmail);
     if (!owner && role != UserRole.ADMIN && role != UserRole.PERSONNEL) {
       return Result.forbidden("Annulation non autorisee.");
@@ -195,10 +370,13 @@ public class BookingService {
         id,
         new Reservation(
             r.id(), r.roomId(), r.userEmail(), r.start(), r.end(), "CANCELLED", r.recurring(), r.createdAt()));
+    releaseWaits(r.roomId());
     return Result.ok(List.of(store.get(id)));
   }
 
+  @org.springframework.transaction.annotation.Transactional
   public Result validate(String id, UserRole role) {
+    if (sharedDb != null) sharedDb.execute("select pg_advisory_xact_lock(703)");
     if (role != UserRole.ADMIN) {
       return Result.forbidden("Validation reservee a l'administration.");
     }
@@ -206,6 +384,8 @@ public class BookingService {
     if (r == null) {
       return Result.bad("Reservation introuvable.");
     }
+    if (!parse(r.start()).isAfter(LocalDateTime.now()) || !roomService.findById(r.roomId()).map(x->x.available()).orElse(false))
+      return Result.bad("Créneau passé ou salle fermée.");
     if (!"PENDING".equals(r.status())) {
       return Result.bad("Seules les reservations en attente peuvent etre validees.");
     }

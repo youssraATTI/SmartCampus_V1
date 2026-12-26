@@ -38,6 +38,31 @@
         <div class="stat-card"><h3>${Object.keys(r.data.byBuilding || {}).length}</h3><p>Batiments</p></div>
         <div class="stat-card"><h3>${Object.keys(r.data.byRoom || {}).length}</h3><p>Salles occupees</p></div>`;
 
+      if (getRole() === "ADMIN") {
+        const button = document.createElement("button");
+        button.className = "btn btn-primary";
+        button.textContent = "Exporter les statistiques (CSV)";
+        document.getElementById("kpis").after(button);
+        button.onclick = async () => {
+          const res = await apiGet("/api/admin/export");
+          if (!res.ok) return showAlert(alertEl, apiMessage(res), "error");
+          const rows = [["Type","Nom","Réservations non annulées"]];
+          for (const [label, group] of [["Bâtiment",res.data.byBuilding],["Salle",res.data.byRoom]]) {
+            for (const [key,value] of Object.entries(group)) rows.push([label,key,value]);
+          }
+          const cell = v => {
+            let s = String(v).replace(/[\r\n\t]/g," ");
+            if (/^\s*[=+@-]/.test(s)) s = "'" + s;
+            return '"' + s.replace(/"/g,'""') + '"';
+          };
+          const csv = rows.map(row => row.map(cell).join(";")).join("\r\n");
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(new Blob(["\uFEFF",csv], {type:"text/csv;charset=utf-8"}));
+          a.download = "smartcampus-statistiques.csv";
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        };
+      }
       function tableFrom(obj, col1, col2) {
         const rows = Object.entries(obj || {});
         if (!rows.length) return emptyState("Aucune donnee", "Aucune reservation active pour ce critere.");

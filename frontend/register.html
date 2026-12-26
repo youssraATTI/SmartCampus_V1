@@ -3,46 +3,40 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Inscription - SmartCampus</title>
+  <title>Demande d’accès - SmartCampus</title>
   <link rel="stylesheet" href="assets/css/app.css?v=30" />
-</head>
+<link rel="stylesheet" href="assets/css/school.css"></head>
 <body class="auth-page">
-  <main class="auth-card">
-    <div class="auth-logo"><a href="index.html">Smart<span>Campus</span></a></div>
-    <h1>Inscription</h1>
-    <p class="lead">Adresse @ensa.ma · 8 caractères minimum</p>
-    <div id="alert" hidden></div>
-    <form id="registerForm">
-      <label for="regEmail">E-mail</label>
-      <input id="regEmail" type="email" required placeholder="prenom.nom@ensa.ma" />
-      <label for="regPassword">Mot de passe</label>
-      <input id="regPassword" type="password" required minlength="8" />
-      <button class="btn btn-primary btn-block" type="submit">Créer mon compte</button>
-    </form>
-    <p class="footer-links"><a href="login.html">Déjà inscrit ? Connexion</a></p>
-  </main>
-  <script src="assets/js/api-config.js?v=12"></script>
-  <script src="assets/js/app-shared.js?v=3"></script>
-  <script src="assets/js/api.js?v=20"></script>
-  <script>
-    document.getElementById("registerForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const alertEl = document.getElementById("alert");
-      const r = await apiPost(
-        "/api/auth/register",
-        {
-          email: document.getElementById("regEmail").value.trim(),
-          password: document.getElementById("regPassword").value,
-        },
-        false
-      );
-      if (r.ok) {
-        showAlert(alertEl, "Compte créé. Redirection…", "success");
-        setTimeout(() => (location.href = "login.html"), 1200);
-        return;
-      }
-      showAlert(alertEl, (r.data && r.data.message) || "Inscription impossible.", "error");
-    });
-  </script>
-</body>
-</html>
+  <main class="auth-card school-form" style="max-width:630px;width:100%;margin:auto">
+    <div class="auth-logo"><a href="index.html"><img src="assets/images/ensa.webp" width="152" height="85" alt="ENSA Khouribga · Accueil SmartCampus" style="object-fit:contain"></a></div>
+<h1>Demander un accès</h1>
+<p>Vous n’avez pas reçu votre adresse institutionnelle ou vous l’avez oubliée ? Préparez votre passage à la scolarité de l’ENSA Khouribga.</p>
+<p class="muted">Portail de démonstration. Utilisez des données fictives. N’indiquez aucun mot de passe ni numéro de pièce d’identité.</p>
+<form id="request"><div class="school-grid">
+<label>Nom<input name="last" required maxlength="60" autocomplete="family-name"></label>
+<label>Prénom<input name="first" required maxlength="60" autocomplete="given-name"></label>
+<label>Filière<select name="track" required><option value="">Choisir</option><option>MGSI</option><option>GI</option><option>IID</option></select></label>
+<label>Année du cycle ingénieur<select name="year" required><option value="">Choisir</option><option value="1">1re année</option><option value="2">2e année</option><option value="3">3e année</option></select></label>
+</div>
+<label>E-mail personnel<input type="email" name="contact" maxlength="200" required></label>
+<label>Décrivez votre problème<textarea name="problem" rows="3" maxlength="800" required placeholder="Ex. Je n’ai pas reçu mon adresse @ensa.ma."></textarea></label>
+<button class="btn btn-primary" type="submit">Envoyer à la scolarité</button></form>
+<div id="result" class="school-result" role="status"></div>
+<p class="footer-links"><a href="login.html">Retour à la connexion</a> · <a href="reset-password.html">J’ai reçu un code</a></p></main>
+<script src="assets/js/api-config.js?v=12"></script><script src="assets/js/app-shared.js?v=4"></script><script src="assets/js/api.js?v=21"></script>
+<script>
+document.querySelector("#request").onsubmit=async e=>{
+  e.preventDefault();
+  const form=e.target, button=form.querySelector("button"), result=document.querySelector("#result");
+  const {first,last,year,track,contact,problem}=Object.fromEntries(new FormData(form));
+  button.disabled=true;
+  try {
+    const r=await apiPost("/api/school/requests",{student:{first,last,track,year:Number(year)},contact,problem},false);
+    result.dataset.error=!r.ok;
+    if(!r.ok) {result.textContent=apiMessage(r);return;}
+    form.reset();form.hidden=true;
+    result.textContent="Demande enregistrée sous la référence "+r.data.reference+". Conservez cette référence et présentez-vous à la scolarité avec un justificatif d’identité et votre attestation d’inscription. Votre accès sera vérifié sur place.";
+  } catch {result.textContent="Connexion impossible. Réessayez dans un instant.";}
+  finally {button.disabled=false;}
+};
+</script></body></html>
