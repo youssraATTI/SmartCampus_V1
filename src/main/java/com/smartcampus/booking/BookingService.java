@@ -464,6 +464,12 @@ public class BookingService {
     };
   }
 
+  public boolean hasCommitments(String email) {
+    if (sharedDb != null) sharedDb.execute("select pg_advisory_xact_lock(703)");
+    return store.values().stream().anyMatch(r -> r.userEmail().equalsIgnoreCase(email)
+        && matchesHistoryFilter(r,HistoryFilter.UPCOMING,LocalDateTime.now())) || !getWaitlist(email).isEmpty();
+  }
+
   public int countActive() {
     return (int) store.values().stream().filter(r -> !"CANCELLED".equals(r.status())).count();
   }

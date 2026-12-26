@@ -18,20 +18,45 @@
     if (!guardRoles(["ADMIN"])) throw new Error("role");
     mountApp("admin", "Administration", "Comptes utilisateurs, rôles et journal d'activité", async (main) => {
       main.innerHTML = `<div id="stats" class="grid-4"></div>
-        <div class="card"><h3 class="section-title">Créer un compte de personnel ou d’enseignant</h3>
+        <div class="card"><h3 class="section-title">Ajouter un utilisateur</h3>
           <p>Pour un étudiant, passez par <a href="enrol.html">Scolarité</a> afin de vérifier son identité et de l’associer à sa promotion.</p>
           <div id="createAlert" hidden></div>
           <form id="createUser" class="grid-2" style="align-items:end">
             <div>
+              <label for="newFirst">Prénom</label><input id="newFirst" required maxlength="60" />
+              <label for="newLast">Nom</label><input id="newLast" required maxlength="60" />
               <label>E-mail @ensa.ma</label><input id="newEmail" type="email" required />
               <label>Mot de passe (8+)</label><input id="newPass" type="password" required minlength="8" />
             </div>
             <div>
-              <label>Role</label>
+              <label>Rôle</label>
               <select id="newRole" required><option value="" selected disabled>Choisir un rôle</option><option>PROFESSEUR</option><option>PERSONNEL</option><option>ADMIN</option></select>
               <button class="btn btn-primary" type="submit">Créer</button>
             </div>
           </form></div>
+        <div class="card"><h3 class="section-title">Utilisateurs</h3>
+          <input type="search" id="findUser" placeholder="Rechercher par nom, adresse ou rôle" aria-label="Rechercher un utilisateur">
+          <div id="userResult" role="status" hidden></div>
+          <div id="users" style="overflow:auto"></div>
+        </div>
+        <dialog id="editor" style="border:0;border-radius:16px;width:min(90vw,440px);padding:24px;color:#172843">
+          <form id="modifyUser">
+            <h3 class="section-title">Modifier la fiche</h3>
+            <p id="editEmail"></p>
+            <label for="first">Prénom</label><input id="first" maxlength="60" required>
+            <label for="last">Nom</label><input id="last" maxlength="60" required>
+            <label for="editRole">Rôle</label><select id="editRole">
+              <option>ETUDIANT</option><option>PERSONNEL</option><option>PROFESSEUR</option><option>ADMIN</option>
+            </select>
+            <div id="promotion">
+              <label for="track">Filière</label><select id="track"><option value="">Choisir</option><option>MGSI</option><option>GI</option><option>IID</option></select>
+              <label for="year">Année</label><select id="year"><option value="">Choisir</option><option>1</option><option>2</option><option>3</option></select>
+            </div>
+            <p id="editError" role="alert" style="color:#ae2828"></p>
+            <button class="btn btn-primary" type="submit">Enregistrer</button>
+            <button class="btn btn-outline" type="button" id="closeEditor">Annuler</button>
+          </form>
+        </dialog>
         <div class="card" id="audit-section">
           <h3 class="section-title">Journal de sécurité
             <input id="auditFilter" placeholder="Filtrer type ou e-mail..." style="max-width:220px;margin:0" />
@@ -40,7 +65,7 @@
           <div id="blocked"></div>
           <div id="audit-table"></div>
         </div>
-        <div class="card"><h3 class="section-title">Utilisateurs</h3><div id="users"></div></div>`;
+        `;
 
       async function loadStats() {
         const s = await apiGet("/api/admin/dashboard");
@@ -92,6 +117,8 @@
         const r = await apiPost(
           "/api/admin/users",
           {
+            first: document.getElementById("newFirst").value.trim(),
+            last: document.getElementById("newLast").value.trim(),
             email: document.getElementById("newEmail").value.trim(),
             password: document.getElementById("newPass").value,
             role: document.getElementById("newRole").value,
@@ -102,7 +129,7 @@
         if (r.ok) {
           document.getElementById("createUser").reset();
           loadUsers();
-          loadStats();
+          loadStats(); loadAudit();
         }
       });
 
@@ -137,26 +164,33 @@
             '<button class="btn btn-outline btn-sm" data-reset="' + escapeHtml(x.email) + '">Réinitialiser le mot de passe</button></div>'
           ).join("") : '<p class="muted">Aucun compte bloqué actuellement.</p>');
         panel.querySelectorAll("[data-reset]").forEach(b => b.onclick = () => accountAction(b, b.dataset.reset, true));
-        document.getElementById("users").innerHTML =
-          "<table class='data'><tr><th>E-mail</th><th>Role</th><th>Etat</th><th>Actions</th></tr>" +
-          (u.data.users || [])
-            .map((x) => {
-              const locked = x.locked === "true" || x.locked === true;
-              return `<tr><td>${escapeHtml(x.email)}</td><td>${escapeHtml(x.role)}</td><td>
-            ${locked ? "<span class='tag tag-busy'>Bloqué</span>" : "<span class='tag tag-ok'>Actif</span>"}</td><td>
-            ${locked ? `<button class="btn btn-primary btn-sm" data-u="${escapeHtml(x.email)}">Débloquer</button>` : `<button class="btn btn-outline btn-sm" data-l="${escapeHtml(x.email)}">Verrouiller</button>`}
-            <select data-e="${escapeHtml(x.email)}"><option ${x.role === "ETUDIANT" ? "selected" : ""}>ETUDIANT</option>
-            <option ${x.role === "PROFESSEUR" ? "selected" : ""}>PROFESSEUR</option>
-            <option ${x.role === "PERSONNEL" ? "selected" : ""}>PERSONNEL</option>
-            <option ${x.role === "ADMIN" ? "selected" : ""}>ADMIN</option></select>
-            <button class="btn btn-primary btn-sm" data-r="${escapeHtml(x.email)}">Role</button></td></tr>`;
-            })
-            .join("") +
-          "</table>";
-        document.querySelectorAll("[data-u]").forEach((b) =>
+        rows=u.data.users || [];
+        panel.querySelectorAll("[data-u]").forEach(b=>b.onclick=()=>accountAction(b,b.dataset.u,false));
+        renderUsers();
+      }
+      const el=id=>document.getElementById(id);
+      let rows=[];
+      const self=email=>email.toLowerCase()===getEmail().toLowerCase();
+      el("findUser").oninput=renderUsers;
+      function renderUsers(){
+        const q=el("findUser").value.trim().toLowerCase();
+        const list=rows.filter(x=>[x.email,x.first,x.last,x.role].join(" ").toLowerCase().includes(q));
+        el("users").innerHTML="<table class='data'><tr><th>Compte</th><th>Rôle</th><th>État</th><th>Actions</th></tr>"+
+          list.map(x=>{
+            const email=escapeHtml(x.email), locked=String(x.locked)==="true";
+            const name=[x.first,x.last].filter(Boolean).join(" ");
+            return `<tr><td>${name?"<strong>"+escapeHtml(name)+"</strong><br>":""}${email}</td>
+              <td>${escapeHtml(x.role)}</td><td>${locked?"Bloqué":"Actif"}</td>
+              <td><div style="display:flex;flex-wrap:wrap;gap:6px">
+              <button class="btn btn-outline btn-sm" data-edit="${email}">Modifier</button>
+              ${self(x.email)?"":`<button class="btn btn-outline btn-sm" ${locked?"data-u":"data-l"}="${email}">${locked?"Débloquer":"Bloquer"}</button>
+              <button class="btn btn-outline btn-sm" style="color:#ad2525" data-delete="${email}">Supprimer</button>`}
+              </div></td></tr>`;
+          }).join("")+"</table>"+(list.length?"":"<p>Aucun compte trouvé.</p>");
+        el("users").querySelectorAll("[data-u]").forEach((b) =>
           b.addEventListener("click", () => accountAction(b, b.dataset.u, false))
         );
-        document.querySelectorAll("[data-l]").forEach((b) =>
+        el("users").querySelectorAll("[data-l]").forEach((b) =>
           b.addEventListener("click", async () => {
             if (!confirm("Verrouiller " + b.dataset.l + " ?")) return;
             const locked = await apiPost("/api/admin/users/lock", { email: b.dataset.l }, true);
@@ -165,16 +199,49 @@
             loadUsers();
           })
         );
-        document.querySelectorAll("[data-r]").forEach((b) =>
-          b.addEventListener("click", async () => {
-            const sel = document.querySelector(`select[data-e="${CSS.escape(b.dataset.r)}"]`);
-            const response = await apiPut("/api/admin/users/role", { email: b.dataset.r, role: sel.value });
-            if (!response.ok) alert(apiMessage(response));
-            await loadAudit();
-            loadUsers();
-          })
-        );
+        el("users").querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>{
+          const x=rows.find(r=>r.email===b.dataset.edit);
+          el("editEmail").textContent=x.email;
+          for(const key of ["first","last","track","year"]) el(key).value=x[key]||"";
+          el("editRole").value=x.role;
+          el("editRole").disabled=self(x.email);
+          el("editRole").onchange();
+          el("editError").textContent="";
+          el("editor").showModal();
+        });
+        el("users").querySelectorAll("[data-delete]").forEach(b=>b.onclick=async()=>{
+          const email=b.dataset.delete;
+          if(!confirm("Supprimer définitivement le compte "+email+" ? L’historique restera conservé et cette adresse ne pourra plus être réutilisée.")) return;
+          b.disabled=true;
+          try {
+            const r=await apiDelete("/api/admin/users?email="+encodeURIComponent(email));
+            showAlert(el("userResult"),apiMessage(r),r.ok?"success":"error");
+            if(r.ok) await Promise.all([loadUsers(),loadAudit(),loadStats()]);
+          } catch {showAlert(el("userResult"),"Actualisez la liste pour vérifier la suppression.","error");}
+          finally {b.disabled=false;}
+        });
       }
+      el("editRole").onchange=()=>{
+        const student=el("editRole").value==="ETUDIANT";
+        el("promotion").hidden=!student;
+        el("track").required=el("year").required=student;
+      };
+      el("closeEditor").onclick=()=>el("editor").close();
+      el("modifyUser").onsubmit=async event=>{
+        event.preventDefault();
+        const btn=event.currentTarget.querySelector("[type=submit]");
+        btn.disabled=true;
+        try {
+          const r=await apiPut("/api/admin/users",{email:el("editEmail").textContent,
+            first:el("first").value,last:el("last").value,role:el("editRole").value,
+            track:el("track").value,year:el("year").value});
+          if(!r.ok){el("editError").textContent=apiMessage(r);return;}
+          el("editor").close();
+          showAlert(el("userResult"),apiMessage(r),"success");
+          await Promise.all([loadUsers(),loadAudit(),loadStats()]);
+        } catch {el("editError").textContent="Vérifiez la connexion et actualisez la page.";}
+        finally {btn.disabled=false;}
+      };
 
       await loadAudit();
       await loadUsers();

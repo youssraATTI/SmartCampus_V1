@@ -132,6 +132,16 @@ assert api(wait,token=token)["waitlist"]==[]
 api(wait+"/"+entries[0]["id"],token=token,expected=404,method="DELETE")
 api(wait+"/"+entries[0]["id"],token=newjwt,method="DELETE")
 api(wait,booking,newjwt,201)
+users_url="/api/admin/users"
+sample=dict(email="test.crud@ensa.ma",password="TestCampus2026!",role="PERSONNEL",first="Amal",last="Test")
+api(users_url,sample,admin,201)
+api(users_url,sample,admin,409)
+edit=dict(email=sample["email"],first="Salma",last="Test",role="PROFESSEUR")
+api(users_url,edit,token,403,"PUT")
+api(users_url,dict(edit,first=" "),admin,400,"PUT")
+api(users_url,edit,admin,method="PUT")
+api(users_url+"?email=admin@ensa.ma",token=admin,expected=403,method="DELETE")
+api(users_url+"?email="+account["email"],token=admin,expected=409,method="DELETE")
 subprocess.run(["docker","compose","restart","api"], check=True)
 subprocess.run(["docker","compose","up","-d","--wait","--wait-timeout","210"], check=True)
 assert len(api(wait,token=newjwt)["waitlist"])==1
@@ -157,3 +167,17 @@ api("/api/bookings/"+pending["id"]+"/validate",{},prof)
 series=api("/api/bookings",dict(booking,roomId="A-204",recurring=True),changed,201)
 assert len(series["bookings"])==4
 print("SC-27 and SC-28 OK")
+
+def current_users():
+    return {u["email"]:u for u in api(users_url,token=admin)["users"]}
+stored=current_users()[sample["email"]]
+assert stored["first"]=="Salma" and stored["role"]=="PROFESSEUR"
+active=api("/api/auth/login",dict(email=sample["email"],password=sample["password"]))["token"]
+remove=users_url+"?email="+sample["email"]
+api(remove,token=changed,expected=403,method="DELETE")
+api(remove,token=admin,method="DELETE")
+assert sample["email"] not in current_users()
+api("/api/profile",token=active,expected=401)
+api(users_url,sample,admin,409)
+assert {"USER_CREATE","USER_UPDATE","USER_DELETE"} <= {e["type"] for e in audit(admin)}
+print("Admin CRUD OK")

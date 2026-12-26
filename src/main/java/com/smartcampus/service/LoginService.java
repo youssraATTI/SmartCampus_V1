@@ -19,6 +19,7 @@ public class LoginService {
       @org.springframework.beans.factory.annotation.Value("${campus.persistent:false}") boolean enabled) {
     if (!enabled) return;
     sharedDb = db;
+    retired = new com.smartcampus.persistence.CampusMap<>(db, "retired-email", Boolean.class);
     users = new com.smartcampus.persistence.CampusMap<>(db, "account", UserAccount.class);
     failedAttempts = new com.smartcampus.persistence.CampusMap<>(db, "attempts", Integer.class);
   }
@@ -30,6 +31,21 @@ public class LoginService {
 
     private static final Pattern INSTITUTIONAL_EMAIL =
             Pattern.compile("^[a-z0-9._%+-]+@ensa\\.ma$");
+
+    private Map<String, Boolean> retired = new ConcurrentHashMap<>();
+
+    public void lockDirectory() {
+        if (sharedDb != null) {
+            sharedDb.execute("select pg_advisory_xact_lock(706)");
+            sharedDb.execute("select pg_advisory_xact_lock(702)");
+        }
+    }
+
+    public void retire(String email) {
+        retired.put(email,true);
+        users.remove(email);
+        failedAttempts.remove(email);
+    }
 
     private Map<String, UserAccount> users = new ConcurrentHashMap<>();
     private Map<String, Integer> failedAttempts = new ConcurrentHashMap<>();
@@ -90,6 +106,7 @@ public class LoginService {
   /** Creation de compte par l'administrateur (role au choix). */
   public OperationResult createUserByAdmin(String email, String password, String role) {
     String normalized = normalizeEmail(email);
+    if (retired.containsKey(normalized)) return OperationResult.conflict("Cette adresse est réservée à un ancien compte.");
     if (!INSTITUTIONAL_EMAIL.matcher(normalized).matches()) {
       return OperationResult.invalid(
           "Seule une adresse e-mail institutionnelle (" + INSTITUTIONAL_DOMAIN + ") est acceptee.");
@@ -185,7 +202,8 @@ public class LoginService {
         if (normalized.isEmpty()) {
             return OperationResult.invalid("L'e-mail est obligatoire.");
         }
-        if (!INSTITUTIONAL_EMAIL.matcher(normalized).matches()) {
+        if (retired.containsKey(normalized)) return OperationResult.conflict("Cette adresse est réservée à un ancien compte.");
+    if (!INSTITUTIONAL_EMAIL.matcher(normalized).matches()) {
             return OperationResult.invalid(
                     "Seule une adresse e-mail institutionnelle (" + INSTITUTIONAL_DOMAIN + ") est acceptée.");
         }
