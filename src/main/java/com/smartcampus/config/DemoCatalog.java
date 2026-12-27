@@ -23,7 +23,7 @@ public final class DemoCatalog {
             "direction@ensa.ma", "Evenements sur autorisation du directeur."),
         new Room("A-204", "Salle de cours - Genie Informatique 2A", "Batiment A", 2, 45,
             List.of("Videoprojecteur", "Tableau blanc", "Wi-Fi eduroam"), true,
-            "scolarite@ensa.ma", "Reservation etudiante : validation prof sous 48h."),
+            "scolarite@ensa.ma", "Reservation etudiante : validation par la scolarité."),
         new Room("A-105", "Salle de cours - Electrotechnique", "Batiment A", 1, 38,
             List.of("Oscilloscopes", "Videoprojecteur"), true,
             "dr.alaoui@ensa.ma", "TP encadre obligatoire."),
