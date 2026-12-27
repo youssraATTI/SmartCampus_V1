@@ -27,6 +27,7 @@ function apiMessage(res, fallback) {
 function bookingStatusLabel(st) {
   if (st === "PENDING") return "En attente";
   if (st === "CONFIRMED") return "Confirmée";
+  if (st === "REJECTED") return "Refusée";
   if (st === "CANCELLED") return "Annulée";
   return st || "—";
 }
@@ -34,7 +35,7 @@ function bookingStatusLabel(st) {
 function bookingStatusClass(st) {
   if (st === "PENDING") return "tag-wait";
   if (st === "CONFIRMED") return "tag-ok";
-  if (st === "CANCELLED") return "tag-busy";
+  if (st === "CANCELLED" || st === "REJECTED") return "tag-busy";
   return "tag-wait";
 }
 
@@ -188,3 +189,5 @@ function simpleBarChart(bars, maxH) {
     "</div>"
   );
 }
+document.addEventListener("DOMContentLoaded",()=>initIcons(document));
+window.addEventListener("pageshow",()=>initIcons(document));
