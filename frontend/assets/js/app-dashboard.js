@@ -8,7 +8,7 @@ async function renderRoleDashboard(main) {
     "<h2>Bonjour, " +
     escapeHtml(name) +
     "</h2>" +
-    '<p class="muted">Résumé de votre activité sur le campus.</p></div>' +
+    '<span class="sc-date">'+pageDateLabel()+'</span></div>' +
     '<div id="dashStats" class="kpi-grid"></div>' +
     '<div class="dash-grid">' +
     '<section class="panel"><div class="panel-head"><h3>Prochaines réservations</h3><a href="bookings.html">Tout voir</a></div><div id="dashBookings"></div></section>' +
@@ -45,7 +45,7 @@ async function renderRoleDashboard(main) {
     const occ = await apiGet("/api/admin/occupancy");
     const occN = occ.ok ? occ.data.totalActiveBookings ?? occ.data.total ?? 0 : 0;
     kpis = [
-      { label: "Occupation campus", value: occN, href: "occupancy.html" },
+      { label: "Réservations actives", value: occN, href: "occupancy.html" },
       { label: "À venir", value: upN, href: "bookings.html" },
       { label: "Terminées", value: pastN, href: "bookings.html" },
       { label: "Annulées", value: cancN, href: "bookings.html" },
@@ -74,7 +74,7 @@ async function renderRoleDashboard(main) {
     )
     .join("");
 
-  const bookings = up.ok ? (up.data.bookings || []).slice(0, 5) : [];
+  const bookings = up.ok ? (up.data.bookings || []).sort((a,b)=>a.start.localeCompare(b.start)).slice(0, 5) : [];
   document.getElementById("dashBookings").innerHTML = bookings.length
     ? '<ul class="feed-list">' +
       bookings
@@ -112,24 +112,41 @@ async function renderRoleDashboard(main) {
 
   const extra = document.getElementById("dashExtra");
   if (role === "ADMIN" && allBk && allBk.ok) {
-    const byMonth = {};
-    (allBk.data.bookings || []).forEach((b) => {
-      if (!b.start) return;
-      const m = b.start.slice(0, 7);
-      byMonth[m] = (byMonth[m] || 0) + 1;
-    });
-    const keys = Object.keys(byMonth).sort().slice(-6);
-    const bars = keys.map((k) => ({
-      label: k.slice(5) + "/" + k.slice(2, 4),
-      value: byMonth[k],
-    }));
-    extra.innerHTML =
-      '<div class="dash-grid dash-grid-charts">' +
-      '<section class="panel"><div class="panel-head"><h3>Volume des réservations</h3></div>' +
-      simpleBarChart(bars, 120) +
-      "</section>" +
-      '<section class="panel"><div class="panel-head"><h3>Occupation</h3><a href="occupancy.html">Ouvrir</a></div>' +
-      '<p class="muted">Vue détaillée par salle et créneau.</p></section></div>';
+    const catalog=await apiGet("/api/rooms");
+    extra.innerHTML='<section class="panel"><div class="week-tools"><h3>Utilisation des salles</h3><label>Mois <input type="month" id="reportMonth"></label></div><div id="roomReport" class="dash-grid"></div><small>Créneaux confirmés, cours inclus. Taux estimé sur les salles ouvertes, du lundi au vendredi de 8 h à 18 h, hors ajustement des jours fériés.</small></section>';
+    const month=extra.querySelector("#reportMonth");
+    const now=new Date();
+    month.value=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0");
+    function report(){
+      if(!month.value)return;
+      const [y,m]=month.value.split("-").map(Number);
+      const days=[];
+      for(let d=1;d<=new Date(y,m,0).getDate();d++){
+        const start=new Date(y,m-1,d,8);
+        if(start.getDay()%6) days.push([+start,+new Date(y,m-1,d,18)]);
+      }
+      const counts=new Map(),hours=new Map();
+      for(const room of catalog.data?.rooms||[]){
+        if(room.available!==false)hours.set(room.id,0);
+        counts.set(room.id,0);
+      }
+      for(const b of allBk.data.bookings||[]){
+        if(b.status!=="CONFIRMED")continue;
+        if(b.start.startsWith(month.value))counts.set(b.roomId,(counts.get(b.roomId)||0)+1);
+        if(!hours.has(b.roomId))continue;
+        const total=days.reduce((sum,[a,z])=>sum+Math.max(0,Math.min(z,+new Date(b.end))-Math.max(a,+new Date(b.start))),0);
+        hours.set(b.roomId,hours.get(b.roomId)+total/3600000);
+      }
+      function bars(title,values,percent){
+        const max=percent?100:Math.max(1,...values.values());
+        return '<div><h4>'+title+'</h4><div class="room-bars">'+([...values].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(([code,n])=>{
+          const v=percent?n*100/(days.length*10):n;
+          return '<div><b>'+escapeHtml(code)+'</b><meter min="0" max="'+max+'" value="'+v+'"></meter><span>'+(percent?v.toFixed(1)+" %":n)+'</span></div>';
+        }).join("")||"Données indisponibles")+'</div></div>';
+      }
+      extra.querySelector("#roomReport").innerHTML=bars("Réservations par salle",counts,false)+bars("Taux d’occupation par salle",hours,true);
+    }
+    month.onchange=report;report();
   } else {
     extra.innerHTML =
       '<section class="panel panel-wide quick-search">' +
