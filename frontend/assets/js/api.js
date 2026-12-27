@@ -193,7 +193,7 @@ function canAdmin() {
 
 /** Validation des demandes etudiantes : administration uniquement. */
 function canValidateBookings() {
-  return getRole() === "ADMIN";
+  return ["ADMIN","PERSONNEL"].includes(getRole());
 }
 
 function canAssignBookingToUser() {
@@ -310,10 +310,8 @@ function renderTopbar(title, subtitle) {
     title +
     "</h1>" +
     (subtitle ? '<p class="sc-subtitle">' + subtitle + "</p>" : "") +
-    '<p class="sc-date">' +
-    pageDateLabel() +
-    "</p></div>" +
-    '<div class="sc-topbar-actions">' +
+    '</div><div class="sc-topbar-actions">' +
+    (title==="Tableau de bord" || title.startsWith("Vue") ? "" : '<span class="sc-date">'+pageDateLabel()+'</span>') +
     '<a href="rooms.html" class="sc-icon-btn" title="Rechercher une salle"><i data-lucide="search"></i></a>' +
     '<a href="notifications.html" class="sc-icon-btn" title="Notifications"><i data-lucide="bell"></i></a>' +
     '<button type="button" class="btn btn-outline btn-sm" onclick="logout()">D\u00e9connexion</button>' +
@@ -344,9 +342,10 @@ function mountApp(activeId, title, subtitle, buildMain) {
       '<div class="sc-layout">' +
       renderSidebar(activeId) +
       '<div class="sc-main-wrap">' +
-      renderTopbar(title, subtitle || "") +
+      renderTopbar(title, activeId==="dashboard" ? "" : subtitle || "") +
       '<div id="main" class="sc-content"></div>' +
       '<footer class="sc-footer">SmartCampus \u00b7 ENSA Khouribga \u00b7 USMS</footer></div></div>';
+    initIcons(root);
     const main = document.getElementById("main");
     if (main) main.innerHTML = '<p class="muted" style="padding:12px 0">Chargement…</p>';
     try {
