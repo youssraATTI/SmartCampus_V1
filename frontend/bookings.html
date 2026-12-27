@@ -19,7 +19,7 @@
       const p = getRoleProfile(role);
       const prefill = new URLSearchParams(location.search).get("room") || "";
       const focusPending = new URLSearchParams(location.search).get("focus") === "pending";
-      const canApprove = ["ADMIN","PERSONNEL","PROFESSEUR"].includes(role);
+      const canApprove = ["ADMIN","PERSONNEL"].includes(role);
       const submitLabel = p.submitLabel;
 
       main.innerHTML =
@@ -31,6 +31,8 @@
             ${p.assignee ? `
             <label for="assigneeEmail">Utilisateur concern&eacute; ${p.assignRequired ? "(obligatoire)" : "(optionnel)"}</label>
             <select id="assigneeEmail" ${p.assignRequired ? "required" : ""}></select>` : ""}
+            <label for="reason">Motif de réservation</label>
+            <textarea id="reason" required maxlength="500" rows="2" placeholder="Ex. Préparation d’une présentation ou travail de groupe"></textarea>
             <label for="roomId">Salle</label>
             <select id="roomId" required><option value="">Chargement...</option></select>
             <label>D&eacute;but</label><input id="start" type="datetime-local" required />
@@ -52,7 +54,7 @@
                 <option value="upcoming">A venir</option>
                 <option value="past">Passees</option>
                 <option value="cancelled">Annulees</option>
-                <option value="all">Toutes</option>
+                <option value="all">Toutes, y compris les refusées</option>
               </select>
             </div>
             ${canApprove ? `<div class="field"><label>Statut</label>
@@ -104,7 +106,9 @@
             <h3 id="editTitle">Modifier la réservation</h3>
             <p class="muted">${escapeHtml(booking.roomId)} · ${bookingStatusLabel(booking.status)}</p>
             <label>Debut</label>
-            <p class="muted">${booking.recurring ? "Seule cette occurrence sera modifiée. " : ""}${role === "ETUDIANT" ? "La modification sera soumise à validation." : ""}</p>
+            <p class="muted">${booking.recurring ? "Seule cette occurrence sera modifiée. " : ""}La modification sera soumise à validation.</p>
+            <label for="editReason">Motif de réservation</label>
+            <textarea id="editReason" required maxlength="500" ${booking.lesson && booking.reason?"readonly":""}>${escapeHtml(booking.reason||"")}</textarea>
             <input id="editStart" type="datetime-local" />
             <label>Fin</label>
             <input id="editEnd" type="datetime-local" />
@@ -123,6 +127,7 @@
         };
         document.getElementById("saveEdit").onclick = async () => {
           const res = await apiPut("/api/bookings/" + encodeURIComponent(booking.id), {
+            reason: document.getElementById("editReason").value.trim(),
             roomId: booking.roomId,
             start: document.getElementById("editStart").value + ":00",
             end: document.getElementById("editEnd").value + ":00",
@@ -150,11 +155,7 @@
           return;
         }
         let rows = r.data.bookings || [];
-        if(role==="PROFESSEUR" && (!period || !["PAST","CANCELLED"].includes(period))) {
-          const review=await apiGet("/api/bookings/review",true);
-          if(review.ok) rows=review.data.bookings.concat(rows);
-          else alert(apiMessage(review));
-        }
+        
         if (st && st.value) rows = rows.filter((b) => b.status === st.value);
         Object.keys(bookingsById).forEach((k) => delete bookingsById[k]);
         rows.forEach((b) => {
@@ -168,17 +169,18 @@
           .map((b) => {
             const showApprove = new Date(b.start)>new Date() &&
               canApprove && b.status === "PENDING" && (b.userEmail || "").toLowerCase() !== getEmail().toLowerCase();
-            const canEdit = b.status !== "CANCELLED" && new Date(b.start) > new Date() && (["ADMIN","PERSONNEL"].includes(role) || b.userEmail?.toLowerCase() === getEmail().toLowerCase());
+            const canEdit = !["REJECTED","CANCELLED"].includes(b.status) && new Date(b.start) > new Date() && (["ADMIN","PERSONNEL"].includes(role) || b.userEmail?.toLowerCase() === getEmail().toLowerCase());
             return `<div class="room-card" style="margin-bottom:10px">
             <strong>${escapeHtml(b.roomId)}</strong>
             <span class="tag ${bookingStatusClass(b.status)}">${bookingStatusLabel(b.status)}</span>
+            <p class="request-reason">${escapeHtml(b.reason||"Motif non renseigné")}</p>
             ${b.recurring ? '<span class="tag tag-wait">Recurrent</span>' : ""}
             <p class="muted">${formatDateTime(b.start)} → ${formatDateTime(b.end)}</p>
             ${b.userEmail ? `<p class="muted">${escapeHtml(b.userEmail)}</p>` : ""}
             <div class="btn-group" style="margin-top:8px">
               ${canEdit ? `<button class="btn btn-outline btn-sm" data-cancel="${escapeHtml(b.id)}">Annuler</button>` : ""}
               ${canEdit ? `<button class="btn btn-outline btn-sm" data-edit="${escapeHtml(b.id)}">Modifier</button>` : ""}
-              ${showApprove ? `<button class="btn btn-primary btn-sm" data-val="${escapeHtml(b.id)}">Confirmer</button>` : ""}
+              ${showApprove ? `<button class="btn btn-primary btn-sm" data-val="${escapeHtml(b.id)}">Confirmer</button><button class="btn btn-outline btn-sm" data-reject="${escapeHtml(b.id)}">Refuser</button>` : ""}
             </div></div>`;
           })
           .join("");
@@ -191,6 +193,12 @@
             refreshNotifUnread();
           })
         );
+        list.querySelectorAll("[data-reject]").forEach(btn=>btn.onclick=async()=>{
+          if(!confirm("Refuser cette demande ?")) return;
+          const res=await apiPost("/api/bookings/"+encodeURIComponent(btn.dataset.reject)+"/reject",{},true);
+          if(!res.ok) alert(apiMessage(res));
+          await loadList();
+        });
         list.querySelectorAll("[data-val]").forEach((btn) =>
           btn.addEventListener("click", async () => {
             const res = await apiPost("/api/bookings/" + btn.dataset.val + "/validate", {}, true);
@@ -236,6 +244,7 @@
         const rec = document.getElementById("recurring");
         const recurring = rec && rec.type === "checkbox" ? rec.checked : false;
         const body = {
+          reason: document.getElementById("reason").value.trim(),
           roomId,
           start: document.getElementById("start").value + ":00",
           end: document.getElementById("end").value + ":00",
@@ -268,7 +277,7 @@
           offer.append(btn);
         }
         let okMsg =
-          role === "ETUDIANT"
+          !canApprove
             ? "Demande envoyée. Vous serez notifié après validation."
             : "Réservation enregistrée.";
         if (body.assigneeEmail) {
