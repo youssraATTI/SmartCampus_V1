@@ -16,7 +16,7 @@ Sur Linux, `bash ops/smoke.sh` exécute le parcours API et le contrôle de persi
 
 ## Ce qui est conservé
 
-Avec CAMPUS_PERSISTENT=true, les comptes, compteurs d’échecs, salles, réservations et notifications (300 dernières par compte) sont partagés via la table PostgreSQL campus_records (une ligne JSON par objet). Les comptes de démonstration sont initialisés une fois par base. Les anciennes données en mémoire et la table JPA users ne sont pas migrées. Le journal campus_audit conserve les 500 derniers événements. La table campus_reset conserve une empreinte du dernier code par compte, valable 15 minutes et à usage unique. Les entrées expirées sont nettoyées au démarrage et lors des demandes. Sans ce mode, les tests et le lancement Maven local utilisent des données en mémoire.
+Avec CAMPUS_PERSISTENT=true, les comptes, compteurs d’échecs, salles, équipements, réservations motivées, séances, propositions de planning et notifications (300 dernières par compte) sont partagés via la table PostgreSQL campus_records (une ligne JSON par objet). Les comptes de démonstration sont initialisés une fois par base. Les anciennes données en mémoire et la table JPA users ne sont pas migrées. Le journal campus_audit conserve les 500 derniers événements. La table campus_reset conserve une empreinte du dernier code par compte, valable 15 minutes et à usage unique. Les entrées expirées sont nettoyées au démarrage et lors des demandes. Sans ce mode, les tests et le lancement Maven local utilisent des données en mémoire.
 
 ## Mot de passe oublié en démonstration
 
@@ -55,8 +55,12 @@ Configurer un job Pipeline depuis SCM sur la branche d’intégration. Le Jenkin
 
 ## Recette des fonctionnalités de Yousra
 
-- SC-25 · Dans Réservations, modifier les horaires d'une occurrence future dans la même salle. Un étudiant repasse par la validation. Vérifier le refus en cas de chevauchement.
-- SC-32 · Le professeur consulte les séances programmées depuis Cours et planning. Les réservations ordinaires sont exclues du calcul.
+- SC-25 · Dans Réservations, modifier les horaires d'une occurrence future dans la même salle. Un étudiant ou un professeur repasse par la validation. Vérifier le refus en cas de chevauchement.
+- SC-32 · Le professeur consulte les séances programmées depuis Cours et planning. Les réservations ordinaires sont exclues du calcul. Les propositions de séance supplémentaire, déplacement et absence doivent être approuvées par le personnel ou l’administration.
+- Les réservations étudiantes et enseignantes exigent un motif et restent en attente jusqu’à confirmation. Le personnel ou l’administrateur peut aussi les refuser.
+- Équipements : inventaire par salle, état fonctionnel, panne, maintenance, remplacement ou retrait. Le catalogue affiche uniquement les équipements fonctionnels.
+- Emplois du temps : quatre semaines préprogrammées par semestre enseigné (MGSI, GI, IID, années 1–3 ; S6 PFE). Les semaines déjà initialisées sont conservées.
+- Taux d’occupation prévisionnel : heures confirmées (cours et réservations) sur heures d’ouverture disponibles, pour les salles ouvertes sur les sept prochains jours (lun.–ven. 8 h–18 h).
 - SC-36 · Administration > Journal de sécurité > Comptes bloqués. Débloquer rétablit l'accès. Réinitialiser génère un code temporaire à usage unique. Vérifier l'identité du demandeur avant toute remise. En mode Docker de démonstration seul le dernier code est conservé temporairement dans le conteneur. Ne pas utiliser ce mode en production.
 - SC-38 · Personnel et administration publient une annonce pour tout le campus depuis Notifications. La messagerie interne est active par défaut. Pour ajouter le courrier électronique, configurer Spring Mail sur le serveur (SPRING_MAIL_HOST, SPRING_MAIL_PORT, authentification et TLS selon le fournisseur, CAMPUS_MAIL_FROM). Utiliser des secrets externes. Le code de récupération est alors remis par courriel uniquement. Ne jamais envoyer de mot de passe.
 - SC-40 et SC-44 · L'administrateur consulte la vue globale et exporte un CSV depuis Statistiques. La consultation et l'export sont journalisés.
