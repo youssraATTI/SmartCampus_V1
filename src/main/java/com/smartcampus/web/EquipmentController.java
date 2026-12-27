@@ -18,7 +18,7 @@ public class EquipmentController {
   @GetMapping
   public ResponseEntity<?> list(@RequestHeader(value="Authorization",required=false) String auth){
     var c=jwt.parseBearer(auth);
-    if(c==null || !roles.canAccess(c.role(),"rooms-manage")) return ResponseEntity.status(403).build();
+    if(c==null || !roles.canAccess(c.role(),"rooms-manage")) return ResponseEntity.status(403).body(Map.of("message","Accès réservé au personnel et à l’administration."));
     return ResponseEntity.ok(Map.of("equipment",rooms.inventory()));
   }
   @PostMapping
@@ -31,7 +31,7 @@ public class EquipmentController {
   }
   private ResponseEntity<?> save(String auth,String id,RoomService.Equipment input){
     var c=jwt.parseBearer(auth);
-    if(c==null || !roles.canAccess(c.role(),"rooms-manage")) return ResponseEntity.status(403).build();
+    if(c==null || !roles.canAccess(c.role(),"rooms-manage")) return ResponseEntity.status(403).body(Map.of("message","Accès réservé au personnel et à l’administration."));
     var item=rooms.saveEquipment(id,input);
     if(item==null) return ResponseEntity.badRequest().body(Map.of("message","Vérifiez le nom, la salle et l’état de l’équipement."));
     audit.log(id==null?"EQUIPMENT_CREATE":"EQUIPMENT_UPDATE",c.email(),item.id()+" "+item.name()+" "+item.roomId()+" "+item.status());

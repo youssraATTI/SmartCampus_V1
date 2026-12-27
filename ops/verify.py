@@ -200,6 +200,7 @@ equipment=api("/api/admin/equipment",dict(name="Projecteur test",roomId="AMPHI-A
 assert "Projecteur test" in api("/api/rooms/AMPHI-A",token=token)["equipment"]
 api("/api/admin/equipment/"+equipment["id"],dict(equipment,status="BROKEN",notes="Panne"),admin,method="PUT")
 assert "Projecteur test" not in api("/api/rooms/AMPHI-A",token=token)["equipment"]
+assert any(e["id"]==equipment["id"] and e["status"]=="BROKEN" for e in api("/api/admin/equipment",token=personnel)["equipment"])
 test_booking=dict(booking,start=start.replace(hour=22).isoformat(),end=start.replace(hour=23).isoformat())
 api("/api/bookings",dict(test_booking,reason=""),token,400)
 refused=api("/api/bookings",test_booking,prof,201)["bookings"][0]
