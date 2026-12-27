@@ -1,24 +1,14 @@
-FROM eclipse-temurin:17-jre 
-WORKDIR /app 
-COPY target/smartcampus-ci-1.0-SNAPSHOT.jar app.jar 
-ENTRYPOINT ["java", "-jar", "app.jar"] 
-# TP4 SmartCampus — image du JAR produit par Maven/Jenkins
+FROM maven:3.9-eclipse-temurin-17 AS build
+WORKDIR /build
+COPY pom.xml .
+COPY src src
+COPY frontend frontend
+RUN mvn -B -DskipTests clean package
+
 FROM eclipse-temurin:17-jre-alpine
-
 WORKDIR /app
-
-# curl pour healthcheck Compose ; utilisateur non-root
-RUN apk add --no-cache curl \
-    && addgroup -S smartcampus && adduser -S smartcampus -G smartcampus
-
-COPY target/smartcampus-*.jar app.jar
-RUN chown smartcampus:smartcampus app.jar
-
-USER smartcampus
-
+RUN addgroup -S campus && adduser -S campus -G campus && mkdir logs && chown campus:campus logs
+COPY --from=build /build/target/smartcampus-*.jar app.jar
+USER campus
 EXPOSE 8080
-
-ENV SERVER_PORT=8080 \
-    JAVA_OPTS="-XX:+UseContainerSupport"
-
-ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/app.jar"]
+ENTRYPOINT ["java","-jar","/app/app.jar"]

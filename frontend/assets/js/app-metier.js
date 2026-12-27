@@ -11,19 +11,19 @@ function getRoleProfile(role) {
       submitLabel: "Envoyer la demande",
     },
     PROFESSEUR: {
-      formTitle: "Nouvelle réservation",
+      formTitle: "Nouvelle demande",
       listTitle: "Mes réservations",
       assignee: false,
       assignRequired: false,
       recurrence: true,
-      submitLabel: "Réserver",
+      submitLabel: "Envoyer la demande",
     },
     PERSONNEL: {
       formTitle: "Nouvelle réservation",
       listTitle: "Réservations",
       assignee: true,
       assignRequired: false,
-      recurrence: false,
+      recurrence: true,
       submitLabel: "Enregistrer",
     },
     ADMIN: {

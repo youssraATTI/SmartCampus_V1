@@ -46,7 +46,7 @@ public class AuthController {
     if (!result.success()) {
       String email = body.email() == null ? "" : body.email().trim().toLowerCase();
       audit.log("AUTH_FAIL", email, result.message());
-      if (result.newlyLocked()) {
+      if (result.newlyLocked() && loginService.userExists(email)) {
         audit.log("SECURITY_ACCOUNT_LOCKED", email, "max failed login attempts (SC-76)");
         if (loginService.userExists(email)) {
           notifications.notify(
@@ -55,11 +55,11 @@ public class AuthController {
               "Votre compte est temporairement bloque apres plusieurs tentatives. Contactez l'administration campus.");
         }
       }
-      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("message", result.message()));
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("message", "E-mail ou mot de passe incorrect. Après trois échecs, contactez la scolarité."));
     }
     audit.log("AUTH_SUCCESS", body.email(), "login OK");
     UserRole role = UserRole.fromString(result.role());
-    String token = jwtTokenService.generate(body.email(), role);
+    String token = jwtTokenService.generate(body.email().trim().toLowerCase(java.util.Locale.ROOT), role);
     return ResponseEntity.ok(Map.of("token", token, "role", role.name()));
   }
 

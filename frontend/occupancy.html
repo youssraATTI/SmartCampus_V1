@@ -4,25 +4,43 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Occupation campus - SmartCampus</title>
-  <link rel="stylesheet" href="assets/css/app.css?v=30" />
-  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="assets/css/app.css?v=61" />
+
 </head>
 <body class="app-body">
   <div id="root"></div>
   <script src="assets/js/api-config.js?v=12"></script>
-  <script src="assets/js/app-shared.js?v=3"></script>
-  <script src="assets/js/api.js?v=20"></script>
+  <script src="assets/js/app-shared.js?v=60"></script>
+  <script src="assets/js/api.js?v=60"></script>
   <script>
     if (!requireAuth()) throw new Error("auth");
     if (!guardRoles(["PERSONNEL", "ADMIN"])) throw new Error("role");
-    mountApp("occupancy", "Occupation du campus", "Réservations actives par bâtiment et par salle", async (main) => {
+    mountApp("occupancy", "Occupation du campus", "Disponibilité des salles et suivi des réservations", async (main) => {
       main.innerHTML = `<div id="alert" hidden></div>
-        <div class="grid-4" id="kpis"></div>
-        <div class="grid-2">
-          <div class="card"><h3 class="section-title">Par batiment</h3><div id="byBuilding">${emptyState("Chargement", "")}</div></div>
-          <div class="card"><h3 class="section-title">Par salle</h3><div id="byRoom">${emptyState("Chargement", "")}</div></div>
+        <div class="occupation-period" id="period"></div>
+        <div class="grid-4 occupation-kpis" id="kpis"></div>
+        <div class="card occupation-panel">
+          <h3 class="section-title">Occupation des salles ouvertes</h3>
+          <p class="muted">Comparez la charge de chaque salle sur la même période.</p>
+          <div id="roomChart"></div>
+          <p class="occupation-insight" id="insight" hidden></p>
         </div>
-        <div class="card"><h3 class="section-title">Salles fermees</h3><div id="closed" class="muted">—</div></div>`;
+        <div class="card occupation-panel">
+          <h3 class="section-title">Occupation par jour</h3>
+          <p class="muted">Repérez les journées où la capacité disponible est la plus importante.</p>
+          <div id="dayChart"></div>
+          <details class="occupation-method"><summary>Comment le taux est-il calculé ?</summary>
+            <p>Le taux correspond à la part des heures d’ouverture des salles déjà affectées à un cours ou à une réservation confirmée. Une salle utilisée pendant une heure représente une heure-salle. Une salle de 50 places et une salle de 20 places comptent chacune pour une salle.</p>
+            <p><strong>Taux = heures-salles confirmées / heures-salles d’ouverture × 100.</strong> Le calcul couvre les 7 jours calendaires à partir d’aujourd’hui, du lundi au vendredi de 8 h à 18 h, sans calendrier des jours fériés. Les salles fermées sont exclues. Les demandes en attente bloquent provisoirement un créneau, mais ne sont pas comptées comme confirmées. Les chevauchements ne sont comptés qu’une fois.</p>
+            <p>Ce n’est pas un taux de présence des étudiants. Pour attribuer un créneau précis, vérifiez le catalogue, la capacité et les équipements de la salle.</p>
+          </details>
+        </div>
+        <div class="card"><h3 class="section-title">Volume des demandes de réservation</h3>
+          <p class="muted" id="counts"></p><div class="grid-2">
+            <div><h4>Par bâtiment</h4><div id="byBuilding"></div></div>
+            <div><h4>Par salle</h4><div id="byRoom"></div></div>
+          </div></div>
+        <div class="card"><h3 class="section-title">Salles fermées</h3><div id="closed" class="muted">—</div></div>`;
 
       const alertEl = document.getElementById("alert");
       const r = await apiGet("/api/admin/occupancy");
@@ -30,22 +48,82 @@
         showAlert(alertEl, apiMessage(r, "Les statistiques ne sont pas disponibles pour le moment."), "error");
         return;
       }
-      const total = r.data.totalActiveBookings ?? r.data.total ?? 0;
-      const rooms = r.data.totalRooms ?? "—";
-      document.getElementById("kpis").innerHTML = `
-        <div class="stat-card"><h3>${total}</h3><p>Reservations actives</p></div>
-        <div class="stat-card"><h3>${rooms}</h3><p>Salles catalogue</p></div>
-        <div class="stat-card"><h3>${Object.keys(r.data.byBuilding || {}).length}</h3><p>Batiments</p></div>
-        <div class="stat-card"><h3>${Object.keys(r.data.byRoom || {}).length}</h3><p>Salles occupees</p></div>`;
+      const d=r.data;
+      const num=v=>Number(v)||0;
+      const fmt=v=>num(v).toLocaleString("fr-FR",{maximumFractionDigits:1});
+      const hours=v=>fmt(v)+" h";
+      const dayText=(v,options)=>new Date(v+"T12:00:00").toLocaleDateString("fr-FR",options);
+      document.getElementById("period").textContent=
+        "Du "+dayText(d.periodStart,{day:"numeric",month:"long",year:"numeric"})+" au "+dayText(d.periodEnd,{day:"numeric",month:"long",year:"numeric"})+
+        " · Lun.–ven., 8 h–18 h · "+d.openRooms+" salles ouvertes · "+hours(d.availableHours)+" d’ouverture";
+      document.getElementById("kpis").innerHTML=[
+        [d.availableHours>0?fmt(d.occupancyRate)+" %":"—","Taux d’occupation confirmé",hours(d.occupiedHours)+" sur "+hours(d.availableHours)+" d’ouverture"],
+        [hours(d.occupiedHours),"Heures confirmées","Cours et réservations","confirmed"],
+        [hours(d.pendingHours),"Heures en attente","Créneaux bloqués provisoirement","pending"],
+        [hours(d.freeHours),"Heures libres","Sans cours ni réservation active","free"]
+      ].map(([value,label,description,css=""])=>`<div class="stat-card occupation-kpi ${css}"><p>${label}</p><h3>${value}</h3><small>${description}</small></div>`).join("");
+      function chart(rows,label) {
+        if(!rows?.length || !rows.some(row=>row.capacityMinutes>0)) return emptyState("Aucune salle ouverte","Aucune capacité à analyser sur cette période.");
+        const legend=`<div class="occupation-legend"><span><i class="confirmed"></i>Confirmées</span><span><i class="pending"></i>En attente</span><span><i class="free"></i>Libres</span></div>`;
+        return legend+`<div class="occupation-axis"><span>0 %</span><span>25 %</span><span>50 %</span><span>75 %</span><span>100 %</span></div>`+
+          rows.map(row=>{
+            const cap=num(row.capacityMinutes);
+            const parts=[["confirmed",row.confirmedMinutes],["pending",row.pendingMinutes],["free",row.freeMinutes]];
+            const details=parts.map(([key,m],i)=>["Confirmées","En attente","Libres"][i]+": "+hours(m/60)).join(" · ");
+            return `<div class="occupation-row"><strong>${escapeHtml(label(row))}</strong><div>
+              <div class="occupation-track" role="img" aria-label="${escapeHtml(details)}">${parts.map(([key,m])=>`<i class="${key}" style="width:${cap?100*num(m)/cap:0}%"></i>`).join("")}</div>
+              <div class="occupation-row-detail">${escapeHtml(details)}</div></div><strong class="occupation-percent">${fmt(row.occupancyRate)} %</strong></div>`;
+          }).join("");
+      }
+      const roomRows=[...(d.occupancyByRoom||[])].sort((a,b)=>a.freeMinutes-b.freeMinutes || a.roomId.localeCompare(b.roomId));
+      document.getElementById("roomChart").innerHTML=chart(roomRows,row=>row.roomId);
+      document.getElementById("dayChart").innerHTML=chart(d.occupancyByDay,row=>dayText(row.date,{weekday:"short",day:"numeric",month:"short"}));
+      if(roomRows.length>1 && roomRows[roomRows.length-1].freeMinutes>0){
+        const best=roomRows[roomRows.length-1],least=roomRows[0];
+        const insight=document.getElementById("insight");
+        insight.hidden=false;
+        insight.innerHTML=`<strong>${escapeHtml(best.roomId)} :</strong> ${hours(best.freeMinutes/60)} libres, la plus grande disponibilité de la période.`+
+          (least.freeMinutes<best.freeMinutes?` <strong>${escapeHtml(least.roomId)}</strong> dispose de seulement ${hours(least.freeMinutes/60)} libres.`:"")+
+          ' <a href="rooms.html">Vérifier les créneaux et équipements</a> avant la réservation.';
+      }
+      document.getElementById("counts").textContent=`${d.totalActiveBookings??0} demandes non annulées ni refusées, toutes périodes confondues (hors cours). Ces volumes ne sont pas le taux d’occupation.`;
 
+      if (getRole() === "ADMIN") {
+        const button = document.createElement("button");
+        button.className = "btn btn-primary";
+        button.textContent = "Exporter les statistiques (CSV)";
+        document.getElementById("period").after(button);
+        button.classList.add("occupation-export");
+        button.onclick = async () => {
+          const res = await apiGet("/api/admin/export");
+          if (!res.ok) return showAlert(alertEl, apiMessage(res), "error");
+          const rows = [["Type","Nom","Début période","Fin période","Heures d’ouverture","Heures confirmées","Heures en attente","Heures libres","Occupation confirmée (%)","Réservations non annulées ni refusées (toutes périodes)"]];
+          for(const row of res.data.occupancyByRoom||[]) rows.push(["Occupation par salle",row.roomId,res.data.periodStart,res.data.periodEnd,fmt(row.capacityMinutes/60),fmt(row.confirmedMinutes/60),fmt(row.pendingMinutes/60),fmt(row.freeMinutes/60),fmt(row.occupancyRate),""]);
+          for(const row of res.data.occupancyByDay||[]) rows.push(["Occupation par jour",row.date,res.data.periodStart,res.data.periodEnd,fmt(row.capacityMinutes/60),fmt(row.confirmedMinutes/60),fmt(row.pendingMinutes/60),fmt(row.freeMinutes/60),fmt(row.occupancyRate),""]);
+          for (const [label, group] of [["Bâtiment",res.data.byBuilding],["Salle",res.data.byRoom]]) {
+            for (const [key,value] of Object.entries(group||{})) rows.push([label,key,"","","","","","","",value]);
+          }
+          const cell = v => {
+            let s = String(v).replace(/[\r\n\t]/g," ");
+            if (/^\s*[=+@-]/.test(s)) s = "'" + s;
+            return '"' + s.replace(/"/g,'""') + '"';
+          };
+          const csv = rows.map(row => row.map(cell).join(";")).join("\r\n");
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(new Blob(["\uFEFF",csv], {type:"text/csv;charset=utf-8"}));
+          a.download = "smartcampus-statistiques.csv";
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        };
+      }
       function tableFrom(obj, col1, col2) {
         const rows = Object.entries(obj || {});
-        if (!rows.length) return emptyState("Aucune donnee", "Aucune reservation active pour ce critere.");
+        if (!rows.length) return emptyState("Aucune donnée", "Aucune demande pour ce critère.");
         return `<table class="data"><tr><th>${col1}</th><th>${col2}</th></tr>` +
           rows.map(([k, v]) => `<tr><td>${escapeHtml(k)}</td><td>${escapeHtml(String(v))}</td></tr>`).join("") +
           "</table>";
       }
-      document.getElementById("byBuilding").innerHTML = tableFrom(r.data.byBuilding, "Batiment", "Reservations");
+      document.getElementById("byBuilding").innerHTML = tableFrom(r.data.byBuilding, "Bâtiment", "Réservations");
       document.getElementById("byRoom").innerHTML = tableFrom(r.data.byRoom, "Salle", "Actives");
 
       const roomsRes = await apiGet("/api/rooms?availableOnly=false");

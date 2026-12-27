@@ -16,8 +16,8 @@ spec:
     spec:
       containers:
         - name: smartcampus
-          image: smartcampus:1.0
-          imagePullPolicy: IfNotPresent
+          image: smartcampus:integration
+          imagePullPolicy: Never
           ports:
             - containerPort: 8080
           envFrom:
@@ -40,3 +40,4 @@ spec:
               port: 8080
             periodSeconds: 10
             failureThreshold: 30
+

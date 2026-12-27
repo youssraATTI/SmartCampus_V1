@@ -1,0 +1,26 @@
+.school-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr));gap:14px}
+.school-form label{display:block;margin:12px 0;font-size:.94rem;font-weight:600}
+.school-form :is(input:not([type=checkbox]),textarea,select){display:block;width:100%;padding:11px 12px;border:1px solid #c8d5df;border-radius:7px;background:white;color:#163556;font:inherit;font-weight:400;margin:6px 0 0}
+.school-form input[type=checkbox]{width:auto;margin-right:8px}
+.school-form textarea{resize:vertical}
+.school-form p,.sheet p{line-height:1.55}
+.sheet{background:white;border:1px solid #dbe3ed;border-radius:12px;padding:clamp(16px,3vw,28px);margin:16px 0;overflow-wrap:anywhere}
+.sheet h3,.sheet h4{margin:0 0 10px;color:#17385d}
+.sheet summary{font-weight:650;cursor:pointer;color:#174579}
+.sheet article{border-left:4px solid #2868ad;background:#f3f7fc;margin:12px 0;padding:14px}
+.sheet article p{margin:4px 0}
+.sheet li{padding:5px 0}
+.sheet button{margin:6px 4px 4px 0}
+.school-result:not(:empty){padding:14px;background:#edf5fe;color:#143961;border-radius:8px;margin:14px 0;overflow-wrap:anywhere}
+.school-result[data-error=true]{background:#fff1ef;color:#922528}
+.school-result code{display:block;font-size:16px;padding:10px;user-select:all}
+.schedule-scroll,.table-scroll{overflow:auto}
+.schedule-grid{display:grid;grid-template-columns:repeat(5,minmax(168px,1fr));gap:8px;min-width:850px;align-items:start}
+.schedule-day{background:#f6f8fb;border:1px solid #e0e7ef;border-radius:8px;padding:9px;min-height:150px}
+.schedule-day h4{font-size:.93rem;padding-bottom:9px;border-bottom:1px solid #dce5ee}
+.schedule-slot{display:flex;flex-direction:column;gap:5px;background:#fff;border:1px solid #dae4ef;border-left:3px solid #20568c;padding:10px;margin:8px 0;border-radius:6px;line-height:1.4}
+.schedule-slot time{font-weight:700;color:#20568c;font-size:.8rem}
+.schedule-slot strong{font-size:.86rem}
+.schedule-slot small{color:#526779;font-size:.75rem}
+.slot-actions{display:flex;flex-wrap:wrap;gap:3px}.slot-actions .btn{font-size:.72rem;padding:5px 7px;margin:0}
+.module-list{margin-top:20px}.plan-tools .school-grid{margin-bottom:10px}

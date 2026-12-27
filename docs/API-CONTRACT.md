@@ -2,7 +2,7 @@
 
 Document pour **Usra / Fane** (backend + BDD). Le front est pret ; chaque ligne doit renvoyer JSON et codes HTTP indiques.
 
-Base : `http://127.0.0.1:8080` ou `8081` (voir `assets/js/api-config.js`).  
+Base Compose : `http://127.0.0.1:8090` (même origine pour le front et les API).  
 Auth : `Authorization: Bearer <JWT>` sauf endpoints publics.
 
 ## AUTH — `AccountController` / `AuthController`
@@ -10,11 +10,11 @@ Auth : `Authorization: Bearer <JWT>` sauf endpoints publics.
 | Methode | Chemin | Corps | Reponse |
 |---------|--------|-------|---------|
 | POST | `/api/auth/login` | `{ email, password }` | 200 `{ token, role }` ; 401 `{ message }` |
-| POST | `/api/auth/register` | `{ email, password }` | 201 / 400 / 409 |
+| POST | `/api/auth/register` | — | 403 : inscription via la scolarité |
 | POST | `/api/auth/forgot-password` | `{ email }` | 200 message generique |
 | POST | `/api/auth/reset-password` | `{ token, newPassword }` | 200 / 400 |
 | GET | `/api/student/home` | — | 200 `{ label, ... }` (JWT etudiant+) |
-| GET | `/api/professor/courses` | — | 200 (JWT prof+) |
+| GET | `/api/bookings/courses` | — | 200 (JWT prof+) |
 
 ## USER
 
@@ -43,13 +43,29 @@ Champs salle attendus par le front : `id`, `name`, `building`, `floor`, `capacit
 
 | Methode | Chemin | Corps / query | Reponse |
 |---------|--------|---------------|---------|
-| GET | `/api/bookings` | `period=upcoming\|past\|cancelled\|all`, `status?` | 200 `{ bookings: [{ id, roomId, start, end, status, userEmail?, recurring? }] }` |
-| POST | `/api/bookings` | `{ roomId, start, end, recurring?, assigneeEmail? }` | 201 ; **assigneeEmail** obligatoire si **ADMIN** |
-| PUT | `/api/bookings/{id}` | `{ roomId?, start, end }` | 200 ; 409 conflit |
+| GET | `/api/bookings` | `period=upcoming\|past\|cancelled\|all`, `status?` | 200 `{ bookings: [{ id, roomId, start, end, status, userEmail?, recurring?, reason }] }` |
+| POST | `/api/bookings` | `{ roomId, start, end, recurring?, assigneeEmail?, reason }` | 201 ; **assigneeEmail** obligatoire si **ADMIN** |
+| PUT | `/api/bookings/{id}` | `{ roomId, start, end, reason }` | 200 ; 409 conflit |
 | DELETE | `/api/bookings/{id}` | — | 200 annulation |
-| POST | `/api/bookings/{id}/validate` | `{}` | 200 (ADMIN, demandes PENDING) |
+| POST | `/api/bookings/{id}/validate` | `{}` | 200 (ADMIN ou PERSONNEL, demandes PENDING) |
+| POST | `/api/bookings/{id}/reject` | `{}` | 200 (ADMIN ou PERSONNEL, demandes PENDING) |
+| GET | `/api/bookings/review` | — | 200 (ADMIN ou PERSONNEL) |
 
-`start` / `end` : ISO local ou `yyyy-MM-ddTHH:mm:ss`.
+`start` / `end` : ISO local. `reason` est obligatoire (1–500 caractères). Les demandes étudiantes et enseignantes sont PENDING ; REJECTED et CANCELLED libèrent le créneau.
+
+## Cours et équipement
+
+| Méthode | Chemin | Accès / corps |
+|---|---|---|
+| GET | `/api/school/me` | Modules et séances filtrés par rôle |
+| POST | `/api/school/sessions` | `{ action, target?, group, module, semester, type, room, start, end, reason }` ; proposition professeur, décision directe personnel/admin |
+| GET | `/api/school/proposals` | Professeur (ses demandes), personnel/admin |
+| POST | `/api/school/proposals/{id}` | `{ approve: boolean }` ; personnel/admin |
+| GET | `/api/admin/equipment` | Personnel/admin |
+| POST | `/api/admin/equipment` | `{ name, roomId, status, notes }` ; personnel/admin |
+| PUT | `/api/admin/equipment/{id}` | Même corps ; personnel/admin |
+
+Statuts d'équipement : FUNCTIONAL, BROKEN, MAINTENANCE, REPLACE, RETIRED. Pour les détails exacts, consulter Swagger à `/swagger-ui/index.html`.
 
 ## ADMIN (SC-72, audit)
 

@@ -10,6 +10,20 @@ import java.util.regex.Pattern;
  * Service de connexion (AUTH). Complété par SC-11 ; tests dans SC-14.
  */
 public class LoginService {
+    private static final org.springframework.security.crypto.password.PasswordEncoder HASH = new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder();
+
+  private org.springframework.jdbc.core.JdbcTemplate sharedDb;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  void configureStorage(org.springframework.jdbc.core.JdbcTemplate db,
+      @org.springframework.beans.factory.annotation.Value("${campus.persistent:false}") boolean enabled) {
+    if (!enabled) return;
+    sharedDb = db;
+    retired = new com.smartcampus.persistence.CampusMap<>(db, "retired-email", Boolean.class);
+    users = new com.smartcampus.persistence.CampusMap<>(db, "account", UserAccount.class);
+    failedAttempts = new com.smartcampus.persistence.CampusMap<>(db, "attempts", Integer.class);
+  }
+
 
     /** Domaine institutionnel accepté pour la création de compte (SC-15). */
     public static final String INSTITUTIONAL_DOMAIN = "@ensa.ma";
@@ -18,9 +32,26 @@ public class LoginService {
     private static final Pattern INSTITUTIONAL_EMAIL =
             Pattern.compile("^[a-z0-9._%+-]+@ensa\\.ma$");
 
-    private final Map<String, UserAccount> users = new ConcurrentHashMap<>();
-    private final Map<String, Integer> failedAttempts = new ConcurrentHashMap<>();
+    private Map<String, Boolean> retired = new ConcurrentHashMap<>();
+
+    public void lockDirectory() {
+        if (sharedDb != null) {
+            sharedDb.execute("select pg_advisory_xact_lock(706)");
+            sharedDb.execute("select pg_advisory_xact_lock(702)");
+        }
+    }
+
+    public void retire(String email) {
+        retired.put(email,true);
+        users.remove(email);
+        failedAttempts.remove(email);
+    }
+
+    private Map<String, UserAccount> users = new ConcurrentHashMap<>();
+    private Map<String, Integer> failedAttempts = new ConcurrentHashMap<>();
     private final int maxFailedAttempts;
+
+    private static final String DUMMY_HASH = HASH.encode(java.util.UUID.randomUUID().toString());
 
     public LoginService() {
         this(3);
@@ -75,6 +106,7 @@ public class LoginService {
   /** Creation de compte par l'administrateur (role au choix). */
   public OperationResult createUserByAdmin(String email, String password, String role) {
     String normalized = normalizeEmail(email);
+    if (retired.containsKey(normalized)) return OperationResult.conflict("Cette adresse est réservée à un ancien compte.");
     if (!INSTITUTIONAL_EMAIL.matcher(normalized).matches()) {
       return OperationResult.invalid(
           "Seule une adresse e-mail institutionnelle (" + INSTITUTIONAL_DOMAIN + ") est acceptee.");
@@ -88,7 +120,7 @@ public class LoginService {
     } catch (Exception ex) {
       return OperationResult.invalid("Role invalide.");
     }
-    if (users.putIfAbsent(normalized, new UserAccount(password, UserRole.fromString(role).name())) != null) {
+    if (users.putIfAbsent(normalized, new UserAccount(HASH.encode(password), UserRole.fromString(role).name())) != null) {
       return OperationResult.conflict("Un compte existe deja avec cet e-mail.");
     }
     return OperationResult.ok("Utilisateur cree.");
@@ -100,14 +132,14 @@ public class LoginService {
         if (account == null) {
             return OperationResult.invalid("Compte introuvable.");
         }
-        if (!account.password().equals(currentPassword)) {
+        if (currentPassword == null || !HASH.matches(currentPassword, account.password())) {
             return OperationResult.invalid("Mot de passe actuel incorrect.");
         }
         OperationResult check = checkPasswordPolicy(newPassword);
         if (!check.success()) {
             return check;
         }
-        users.put(normalized, new UserAccount(newPassword, account.role()));
+        users.put(normalized, new UserAccount(HASH.encode(newPassword), account.role()));
         return OperationResult.ok("Mot de passe modifie.");
     }
 
@@ -131,10 +163,12 @@ public class LoginService {
     }
 
     public void registerUser(String email, String password, String role) {
-        users.put(normalizeEmail(email), new UserAccount(password, role));
+        users.put(normalizeEmail(email), new UserAccount(HASH.encode(password), role));
     }
 
+    @org.springframework.transaction.annotation.Transactional
     public LoginResult login(String email, String password) {
+        if (sharedDb != null) sharedDb.execute("select pg_advisory_xact_lock(702)");
         if (email == null || email.isBlank()) {
             return LoginResult.failure("L'e-mail est obligatoire.", false);
         }
@@ -148,7 +182,8 @@ public class LoginService {
         }
 
         UserAccount account = users.get(normalized);
-        if (account != null && account.password().equals(password)) {
+        boolean matches=HASH.matches(password,account==null?DUMMY_HASH:account.password());
+        if (account != null && matches) {
             failedAttempts.remove(normalized);
             return LoginResult.ok(account.role());
         }
@@ -167,7 +202,8 @@ public class LoginService {
         if (normalized.isEmpty()) {
             return OperationResult.invalid("L'e-mail est obligatoire.");
         }
-        if (!INSTITUTIONAL_EMAIL.matcher(normalized).matches()) {
+        if (retired.containsKey(normalized)) return OperationResult.conflict("Cette adresse est réservée à un ancien compte.");
+    if (!INSTITUTIONAL_EMAIL.matcher(normalized).matches()) {
             return OperationResult.invalid(
                     "Seule une adresse e-mail institutionnelle (" + INSTITUTIONAL_DOMAIN + ") est acceptée.");
         }
@@ -175,7 +211,7 @@ public class LoginService {
         if (!passwordCheck.success()) {
             return passwordCheck;
         }
-        UserAccount created = users.putIfAbsent(normalized, new UserAccount(password, "ETUDIANT"));
+        UserAccount created = users.putIfAbsent(normalized, new UserAccount(HASH.encode(password), "ETUDIANT"));
         if (created != null) {
             return OperationResult.conflict("Un compte existe déjà avec cet e-mail.");
         }
@@ -197,7 +233,7 @@ public class LoginService {
         if (!passwordCheck.success()) {
             return passwordCheck;
         }
-        users.put(normalized, new UserAccount(newPassword, account.role()));
+        users.put(normalized, new UserAccount(HASH.encode(newPassword), account.role()));
         failedAttempts.remove(normalized);
         return OperationResult.ok("Mot de passe mis à jour.");
     }
@@ -250,3 +286,4 @@ public class LoginService {
         }
     }
 }
+

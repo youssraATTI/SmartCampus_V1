@@ -4,22 +4,22 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Gestion salles - SmartCampus</title>
-  <link rel="stylesheet" href="assets/css/app.css?v=30" />
-  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="assets/css/app.css?v=60" />
+
 </head>
 <body class="app-body">
   <div id="root"></div>
   <script src="assets/js/api-config.js?v=12"></script>
-  <script src="assets/js/app-shared.js?v=3"></script>
-  <script src="assets/js/app-metier.js?v=4"></script>
-  <script src="assets/js/api.js?v=20"></script>
+  <script src="assets/js/app-shared.js?v=60"></script>
+  <script src="assets/js/app-metier.js?v=60"></script>
+  <script src="assets/js/api.js?v=60"></script>
   <script>
     if (!requireAuth()) throw new Error("auth");
     if (!guardRoles(["PERSONNEL", "ADMIN"])) throw new Error("role");
     mountApp("manage", "Gestion des salles", "Création, modification et ouverture ou fermeture des salles", async (main) => {
       let editMode = false;
       main.innerHTML = `<div class="card"><div id="alert" hidden></div>
-        <p class="muted" id="formHint">Nouvelle salle ou cliquez une ligne pour modifier.</p>
+        <p><a href="equipment.html">Gérer les équipements et leur état</a></p><p class="muted" id="formHint">Nouvelle salle ou cliquez une ligne pour modifier.</p>
         <form id="roomForm" class="grid-2">
           <div>
             <label>ID</label><input id="id" required placeholder="C-301" />
@@ -31,7 +31,7 @@
           <div>
             <label>Responsable</label><input id="manager" placeholder="dr.alaoui@ensa.ma" />
             <label>Regles</label><input id="rules" placeholder="Reservation 24h a l'avance" />
-            <label>Equipements (virgules)</label><input id="equip" placeholder="Videoprojecteur, Tableau blanc" />
+            <label>Équipements initiaux (nouvelle salle)</label><input id="equip" placeholder="Videoprojecteur, Tableau blanc" />
             <label class="check-row"><input type="checkbox" id="available" checked /> Salle ouverte aux r&eacute;servations</label>
             <div class="btn-group">
               <button class="btn btn-primary" type="submit">Enregistrer</button>
@@ -41,7 +41,7 @@
           </div>
         </form></div>
         <div class="card">
-          <h3 class="section-title">Catalogue <button class="btn btn-outline btn-sm" type="button" id="reloadBtn">Actualiser</button></h3>
+          <h3 class="section-title">Catalogue <button class="btn btn-outline btn-sm" type="button" id="reloadBtn">Actualiser</button><button class="btn btn-outline btn-sm" id="exportRooms" type="button">Exporter en CSV</button></h3>
           <table class="data"><thead><tr><th>ID</th><th>Nom</th><th>Bâtiment</th><th>Cap.</th><th>Statut</th><th>Actions</th></tr></thead>
           <tbody id="tbody"></tbody></table></div>`;
 
@@ -62,6 +62,7 @@
       function resetForm() {
         editMode = false;
         document.getElementById("id").readOnly = false;
+        document.getElementById("equip").disabled=false;
         document.getElementById("roomForm").reset();
         document.getElementById("floor").value = "3";
         document.getElementById("capacity").value = "35";
@@ -120,6 +121,7 @@
             document.getElementById("manager").value = room.manager || "";
             document.getElementById("rules").value = room.bookingRules || "";
             document.getElementById("equip").value = (room.equipment || []).join(", ");
+            document.getElementById("equip").disabled=true;
             document.getElementById("available").checked = !!room.available;
             document.getElementById("formHint").textContent = "Modification " + room.id;
           });
@@ -162,6 +164,23 @@
         }
       });
       document.getElementById("resetBtn").addEventListener("click", resetForm);
+      document.getElementById("exportRooms").onclick=async()=>{
+        const res=await apiGet("/api/admin/rooms/catalog-export");
+        if(!res.ok) return alert(apiMessage(res));
+        const cell=value=>{
+          let s=String(value??"").replace(/[\r\n\t]/g," ");
+          if(/^\s*[=+@-]/.test(s)) s="'"+s;
+          return '"'+s.replace(/"/g,'""')+'"';
+        };
+        const rows=[["Salle","Nom","Bâtiment","Étage","Capacité","Équipements","Statut"],
+          ...res.data.rooms.map(r=>[r.id,r.name,r.building,r.floor,r.capacity,(r.equipment||[]).join(", "),r.available?"Ouverte":"Fermée"])];
+        const csv=rows.map(row=>row.map(cell).join(";")).join("\r\n");
+        const a=document.createElement("a");
+        a.href=URL.createObjectURL(new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8"}));
+        a.download="salles-ensa.csv";
+        a.click();
+        setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+      };
       document.getElementById("reloadBtn").addEventListener("click", loadTable);
       loadTable();
     });

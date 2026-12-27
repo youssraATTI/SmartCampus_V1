@@ -24,6 +24,10 @@ import java.util.Map;
 @RequestMapping("/api/bookings")
 public class BookingController {
 
+  @org.springframework.beans.factory.annotation.Autowired
+  private org.springframework.context.ApplicationEventPublisher events;
+  @org.springframework.beans.factory.annotation.Autowired
+  private com.smartcampus.notification.Delivery delivery;
   private final BookingService bookingService;
   private final JwtAuth jwtAuth;
   private final RoleAccessService roleAccess;
@@ -41,6 +45,41 @@ public class BookingController {
     this.roleAccess = roleAccess;
     this.notifications = notifications;
     this.audit = audit;
+  }
+
+  @PostMapping("/waitlist")
+  public ResponseEntity<?> joinWaitlist(@RequestHeader(value="Authorization",required=false) String auth,
+      @RequestBody CreateBooking body) {
+    var c=jwtAuth.parseBearer(auth);
+    if(c==null) return unauthorized();
+    if(c.role()!=com.smartcampus.auth.UserRole.ETUDIANT) return forbidden();
+    int status=bookingService.joinWaitlist(body.roomId(),body.start(),body.end(),c.email());
+    String message=switch(status) {
+      case 201 -> "Inscription enregistrée. Vous serez prévenu si le créneau se libère.";
+      case 200 -> "Vous êtes déjà inscrit pour ce créneau.";
+      case 409 -> "Le créneau est libre. Envoyez une demande de réservation.";
+      case 422 -> "Vous avez déjà une réservation sur ce créneau.";
+      default -> "Vérifiez la salle et les horaires.";
+    };
+    return ResponseEntity.status(status).body(Map.of("message",message));
+  }
+
+  @GetMapping("/waitlist")
+  public ResponseEntity<?> getWaitlist(@RequestHeader(value="Authorization",required=false) String auth) {
+    var c=jwtAuth.parseBearer(auth);
+    if(c==null) return unauthorized();
+    if(c.role()!=com.smartcampus.auth.UserRole.ETUDIANT) return forbidden();
+    return ResponseEntity.ok(Map.of("waitlist",bookingService.getWaitlist(c.email())));
+  }
+
+  @DeleteMapping("/waitlist/{id}")
+  public ResponseEntity<?> leave(@RequestHeader(value="Authorization",required=false) String auth,
+      @PathVariable("id") String id) {
+    var c=jwtAuth.parseBearer(auth);
+    if(c==null) return unauthorized();
+    if(c.role()!=com.smartcampus.auth.UserRole.ETUDIANT) return forbidden();
+    if(!bookingService.leaveWaitlist(id,c.email())) return ResponseEntity.status(404).body(Map.of("message","Inscription introuvable."));
+    return ResponseEntity.ok(Map.of("message","Inscription retirée."));
   }
 
   @GetMapping
@@ -71,6 +110,40 @@ public class BookingController {
     };
   }
 
+  @GetMapping("/courses")
+  public ResponseEntity<?> courses(@RequestHeader(value="Authorization", required=false) String auth) {
+    var c = jwtAuth.parseBearer(auth);
+    if (c == null) return unauthorized();
+    if (c.role() != com.smartcampus.auth.UserRole.PROFESSEUR) return forbidden();
+    audit.log("COURSES_VIEW", c.email(), "Réservations confirmées");
+    var sessions = bookingService.lessons("",c.email(),c.role());
+    var now = java.time.LocalDateTime.now();
+    long minutes = 0, upcoming = 0;
+    for(var session:sessions) {
+      var start=java.time.LocalDateTime.parse(session.get("start"));
+      if(start.isAfter(now)) upcoming++;
+      minutes+=java.time.Duration.between(start,java.time.LocalDateTime.parse(session.get("end"))).toMinutes();
+    }
+    return ResponseEntity.ok(Map.of("count",sessions.size(),"minutes",minutes,"upcoming",upcoming));
+  }
+
+  @org.springframework.web.bind.annotation.PutMapping("/{id}")
+  public ResponseEntity<?> edit(@PathVariable("id") String id,
+      @RequestHeader(value="Authorization", required=false) String auth, @RequestBody CreateBooking body) {
+    var c = jwtAuth.parseBearer(auth);
+    if (c == null) return unauthorized();
+    if (!roleAccess.canAccess(c.role(), "booking")) return forbidden();
+    var result = bookingService.edit(id, c.email(), c.role(), body.roomId(), body.start(), body.end(),body.reason());
+    if (result.forbidden()) return forbidden();
+    if (!result.success()) return ResponseEntity.status(result.conflict() ? 409 : 400).body(Map.of("message",result.message()));
+    var booking = result.data().get(0);
+    events.publishEvent(new SchoolController.SessionChange(id,"Séance modifiée"));
+    audit.log("BOOKING_EDIT", c.email(), id + " " + booking.start() + " - " + booking.end());
+    notifications.notify(booking.userEmail(), "Réservation modifiée", booking.roomId() + " · " + booking.start()
+        + ("PENDING".equals(booking.status()) ? " · En attente de validation" : ""));
+    return ResponseEntity.ok(Map.of("booking", booking));
+  }
+
   @PostMapping
   public ResponseEntity<?> create(
       @RequestHeader(value = "Authorization", required = false) String auth, @RequestBody CreateBooking body) {
@@ -89,7 +162,7 @@ public class BookingController {
             body.start(),
             body.end(),
             body.recurring(),
-            body.assigneeEmail());
+            body.assigneeEmail(),body.reason());
     if (result.conflict()) {
       audit.log("BOOKING_CONFLICT", claims.email(), body.roomId());
       return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", result.message()));
@@ -125,11 +198,23 @@ public class BookingController {
       return forbidden();
     }
     if (!result.success()) {
-      return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", result.message()));
+      return ResponseEntity.badRequest().body(Map.of("message", result.message()));
     }
-    notifications.notify(claims.email(), "Reservation annulee", "Id " + id);
+    var cancelled=result.data().get(0);
+    delivery.event(cancelled.userEmail(),"Réservation annulée","Salle "+cancelled.roomId()+" · "+
+        cancelled.start().replace('T',' ')+" — Consultez votre historique dans Réservations.");
+    events.publishEvent(new SchoolController.SessionChange(id,"Séance annulée"));
     audit.log("BOOKING_CANCEL", claims.email(), id);
     return ResponseEntity.ok(Map.of("message", "Reservation annulee."));
+  }
+
+  @org.springframework.transaction.annotation.Transactional
+  @GetMapping("/review")
+  public ResponseEntity<?> review(@RequestHeader(value="Authorization",required=false) String auth) {
+    var c=jwtAuth.parseBearer(auth);
+    if(c==null) return unauthorized();
+    if(!roleAccess.canAccess(c.role(),"rooms-manage")) return forbidden();
+    return ResponseEntity.ok(Map.of("bookings",bookingService.pendingForReview()));
   }
 
   @PostMapping("/{id}/validate")
@@ -139,7 +224,7 @@ public class BookingController {
     if (claims == null) {
       return unauthorized();
     }
-    BookingService.Result result = bookingService.validate(id, claims.role());
+    BookingService.Result result = bookingService.validate(id, claims.role(),claims.email());
     if (result.forbidden()) {
       return forbidden();
     }
@@ -149,8 +234,24 @@ public class BookingController {
     if (!result.success()) {
       return ResponseEntity.badRequest().body(Map.of("message", result.message()));
     }
+    var confirmed = result.data().get(0);
+    delivery.event(confirmed.userEmail(), "Réservation confirmée",
+        "Votre réservation de la salle " + confirmed.roomId() + " du " + confirmed.start().replace('T', ' ') + " est confirmée.");
     audit.log("BOOKING_VALIDATE", claims.email(), id);
     return ResponseEntity.ok(Map.of("message", "Reservation validee.", "booking", result.data().get(0)));
+  }
+
+  @PostMapping("/{id}/reject")
+  public ResponseEntity<?> reject(@RequestHeader(value="Authorization",required=false) String auth,@PathVariable String id) {
+    var c=jwtAuth.parseBearer(auth);
+    if(c==null) return unauthorized();
+    var result=bookingService.reject(id,c.role(),c.email());
+    if(result.forbidden()) return forbidden();
+    if(!result.success()) return ResponseEntity.badRequest().body(Map.of("message",result.message()));
+    var r=result.data().get(0);
+    delivery.event(r.userEmail(),"Réservation refusée","Salle "+r.roomId()+" · "+r.start().replace('T',' '));
+    audit.log("BOOKING_REJECT",c.email(),id);
+    return ResponseEntity.ok(Map.of("message","Demande refusée."));
   }
 
   private static ResponseEntity<Map<String, String>> unauthorized() {
@@ -161,5 +262,5 @@ public class BookingController {
     return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", "Acces refuse."));
   }
 
-  public record CreateBooking(String roomId, String start, String end, boolean recurring, String assigneeEmail) {}
+  public record CreateBooking(String roomId, String start, String end, boolean recurring, String assigneeEmail,String reason) {}
 }

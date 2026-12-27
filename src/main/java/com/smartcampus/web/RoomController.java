@@ -36,7 +36,9 @@ public class RoomController {
   public ResponseEntity<?> listRooms(
       @RequestHeader(value = "Authorization", required = false) String authHeader,
       @RequestParam(value = "availableOnly", defaultValue = "true") boolean availableOnly,
-      @RequestParam(value = "building", required = false) String building) {
+      @RequestParam(value = "building", required = false) String building,
+      @RequestParam(value="minCapacity",defaultValue="0") int minCapacity,
+      @RequestParam(value="equipment",defaultValue="") String equipment) {
     JwtTokenService.JwtClaims claims = parseBearer(authHeader);
     if (claims == null) {
       return error(HttpStatus.UNAUTHORIZED, "Connectez-vous pour consulter les salles.");
@@ -45,7 +47,16 @@ public class RoomController {
       return error(HttpStatus.FORBIDDEN, "Acces refuse pour ce role.");
     }
     List<Map<String, Object>> rooms = roomService.listForRole(claims.role(), availableOnly, building);
+    if(minCapacity<0 || equipment.length()>120) return error(HttpStatus.BAD_REQUEST,"Filtres invalides.");
+    String term=fold(equipment);
+    rooms=rooms.stream().filter(row->((Number)row.get("capacity")).intValue()>=minCapacity)
+        .filter(row->term.isBlank() || fold(String.valueOf(row.get("equipment"))).contains(term)).toList();
     return ResponseEntity.ok(Map.of("rooms", rooms, "count", rooms.size()));
+  }
+
+  private static String fold(String s) {
+    return java.text.Normalizer.normalize(s.trim(),java.text.Normalizer.Form.NFD)
+        .replaceAll("\\p{M}","").toLowerCase(java.util.Locale.ROOT);
   }
 
   @GetMapping("/{id}")

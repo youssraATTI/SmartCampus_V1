@@ -14,6 +14,8 @@ import java.util.Date;
 @Service
 public class JwtTokenService {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.smartcampus.service.LoginService users;
     private final SecretKey key;
     private final long ttlSeconds;
 
@@ -45,7 +47,10 @@ public class JwtTokenService {
                 .parseSignedClaims(token)
                 .getPayload();
         String role = claims.get("role", String.class);
-        return new JwtClaims(claims.getSubject(), UserRole.fromString(role));
+        String email=claims.getSubject().trim().toLowerCase(java.util.Locale.ROOT);
+        if(users!=null && (users.isLocked(email) || !role.equals(users.findRole(email))))
+            throw new IllegalArgumentException("Session expirée.");
+        return new JwtClaims(email, UserRole.fromString(role));
     }
 
     public record JwtClaims(String email, UserRole role) {}

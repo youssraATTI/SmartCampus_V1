@@ -1,7 +1,6 @@
-.git
-.github
-.idea
-*.md
-.env
-target/*
-!target/smartcampus-*.jar
+**
+!pom.xml
+!src/
+!src/**
+!frontend/
+!frontend/**

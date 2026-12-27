@@ -9,4 +9,7 @@ public record Reservation(
     String end,
     String status,
     boolean recurring,
-    String createdAt) {}
+    String createdAt,
+    String reason) {
+  public Reservation { reason = reason == null ? "" : reason; }
+}

@@ -12,6 +12,14 @@ function getApiBase() {
 
 /** Detecte le port API (health puis login). */
 async function ensureApiReachable() {
+  // Bundled UI: stay on the current origin, including behind Nginx.
+  if (window.SMARTCAMPUS_API_BASE === window.location.origin) {
+    if (!window.__smartCampusApiOnline) {
+      const response = await fetchApi(getApiBase() + "/api/health", { cache: "no-store" });
+      window.__smartCampusApiOnline = response.ok;
+    }
+    return getApiBase();
+  }
   if (window.__smartCampusApiProbed) return getApiBase();
   const tryPorts = [];
   const cfg = typeof window !== "undefined" && window.SMARTCAMPUS_API_BASE;
@@ -234,7 +242,10 @@ const NAV_BY_ROLE = {
 
 function navItems() {
   const role = getRole();
-  const list = NAV_BY_ROLE[role] || NAV_BY_ROLE.ETUDIANT;
+  const list = [...(NAV_BY_ROLE[role] || NAV_BY_ROLE.ETUDIANT)];
+  list.splice(1,0,{id:"school",href:"school.html",label:"Cours et planning",icon:"calendar-days"});
+  if(["ADMIN","PERSONNEL"].includes(role)) list.splice(2,0,{id:"equipment",href:"equipment.html",label:"Équipements",icon:"box"});
+  if(role==="ADMIN") list.splice(2,0,{id:"enrol",href:"enrol.html",label:"Scolarité",icon:"graduation-cap"});
   const unread = window.__scNotifUnread || 0;
   return list.map((it) => {
     if (it.id !== "notif") return it;
@@ -276,8 +287,7 @@ function renderSidebar(activeId) {
   return (
     '<aside class="sc-sidebar">' +
     '<a class="sc-brand" href="dashboard.html">' +
-    '<span class="sc-logo-mark"></span>' +
-    '<span class="sc-logo-text">Smart<span>Campus</span></span></a>' +
+    '<img src="assets/images/ensa.webp" width="146" height="82" style="object-fit:contain;margin:auto" alt="ENSA Khouribga · SmartCampus"></a>' +
     '<div class="sc-profile">' +
     '<span class="sc-avatar">' +
     escapeHtml(userInitials(email)) +
@@ -301,10 +311,8 @@ function renderTopbar(title, subtitle) {
     title +
     "</h1>" +
     (subtitle ? '<p class="sc-subtitle">' + subtitle + "</p>" : "") +
-    '<p class="sc-date">' +
-    pageDateLabel() +
-    "</p></div>" +
-    '<div class="sc-topbar-actions">' +
+    "</div>" +
+    '<div class="sc-topbar-actions"><time class="sc-date">' + pageDateLabel() + '</time>' +
     '<a href="rooms.html" class="sc-icon-btn" title="Rechercher une salle"><i data-lucide="search"></i></a>' +
     '<a href="notifications.html" class="sc-icon-btn" title="Notifications"><i data-lucide="bell"></i></a>' +
     '<button type="button" class="btn btn-outline btn-sm" onclick="logout()">D\u00e9connexion</button>' +
@@ -338,6 +346,7 @@ function mountApp(activeId, title, subtitle, buildMain) {
       renderTopbar(title, subtitle || "") +
       '<div id="main" class="sc-content"></div>' +
       '<footer class="sc-footer">SmartCampus \u00b7 ENSA Khouribga \u00b7 USMS</footer></div></div>';
+    initIcons(root);
     const main = document.getElementById("main");
     if (main) main.innerHTML = '<p class="muted" style="padding:12px 0">Chargement…</p>';
     try {
@@ -349,7 +358,7 @@ function mountApp(activeId, title, subtitle, buildMain) {
         main.innerHTML =
           '<div class="alert alert-error"><strong>Page indisponible.</strong> ' +
           escapeHtml(msg) +
-          '<p class="muted" style="margin-top:8px">Verifiez que l API tourne (START-SMARTCAMPUS.ps1) puis Ctrl+F5.</p></div>';
+          '<p class="muted" style="margin-top:8px">Actualisez la page ou réessayez dans quelques instants.</p></div>';
       }
     }
     initIcons(root);

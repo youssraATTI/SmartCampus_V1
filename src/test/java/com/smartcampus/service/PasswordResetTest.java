@@ -68,7 +68,7 @@ class PasswordResetTest {
         PasswordResetService service = new PasswordResetService(loginService, 900, clock);
         String token = service.requestReset("etudiant@ensa.ma").orElseThrow();
 
-        clock.advanceSeconds(901);
+        clock.advanceSeconds(900);
 
         LoginService.OperationResult result = service.confirmReset(token, "nouveaumdp123");
         assertEquals(LoginService.Outcome.INVALID, result.outcome());
@@ -82,6 +82,15 @@ class PasswordResetTest {
         assertEquals(
                 LoginService.Outcome.INVALID,
                 service.confirmReset("jeton-bidon", "nouveaumdp123").outcome());
+    }
+
+    @Test
+    void newRequestInvalidatesPreviousCode() {
+        PasswordResetService service = new PasswordResetService(loginService, 900);
+        String first = service.requestReset("etudiant@ensa.ma").orElseThrow();
+        String second = service.requestReset("etudiant@ensa.ma").orElseThrow();
+        assertFalse(service.confirmReset(first, "nouveaumdp123").success());
+        assertTrue(service.confirmReset(second, "nouveaumdp123").success());
     }
 
     /** Horloge contrôlable pour tester l'expiration sans attendre. */

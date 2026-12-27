@@ -89,7 +89,7 @@ class DemoStudentAdminIT {
             + start.format(fmt)
             + "\",\"end\":\""
             + end.format(fmt)
-            + "\",\"recurring\":false}";
+            + "\",\"recurring\":false,\"reason\":\"Travail de groupe\"}";
     mockMvc
         .perform(
             post("/api/bookings")

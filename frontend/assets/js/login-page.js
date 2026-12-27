@@ -50,7 +50,7 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     try {
-      if (window.lucide) lucide.createIcons();
+      initIcons(document);
     } catch (_) {}
 
     const remembered = localStorage.getItem("sc_remember_email");
