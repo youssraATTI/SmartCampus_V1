@@ -167,6 +167,28 @@ function populateUserOptions(selectEl, users, keepEmptyFirst, placeholder) {
 }
 
 function initIcons(root) {
+  if (!window.lucide) {
+    const paths={
+      bell:"M5 17h14l-2-4V9a5 5 0 0 0-10 0v4zM10 20h4",
+      search:"M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6",
+      "layout-dashboard":"M3 3h7v9H3zM14 3h7v5h-7zM3 16h7v5H3zM14 12h7v9h-7z",
+      "calendar-days":"M3 5h18v16H3zM3 10h18M8 3v4M16 3v4M7 14h2M12 14h2M7 17h2",
+      "building-2":"M5 21V3h14v18zM9 7h1m4 0h1M9 12h1m4 0h1M11 21v-5h2v5",
+      "user-round":"M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21a8 7 0 0 1 16 0",
+      "bar-chart-3":"M3 3v18h18M8 16V9m5 7V5m5 11v-4",
+      "pie-chart":"M10 3a9 9 0 1 0 11 11H10zM14 3v7h7a8 8 0 0 0-7-7",
+      shield:"M12 2l8 4v6q0 6-8 10-8-4-8-10V6z",
+      "graduation-cap":"M2 9l10-5 10 5-10 5zM6 12v5q6 4 12 0v-5M22 9v8",
+      library:"M4 4v16M9 4v16m5-16 6 16",
+      users:"M13 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M2 20a7 6 0 0 1 14 0M16 5q6 3 0 6m2 3q4 2 4 6",
+      settings:"M4 7h5m4 0h7M4 17h9m4 0h3M9 5h4v4H9zM13 15h4v4h-4z"
+    };
+    paths["settings-2"]=paths.settings;
+    (root||document).querySelectorAll("i[data-lucide]").forEach(node=>{
+      const d=paths[node.dataset.lucide];
+      if(d)node.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="'+d+'"/></svg>';
+    });
+  }
   if (typeof lucide !== "undefined" && lucide.createIcons) {
     lucide.createIcons({ attrs: { "stroke-width": 1.75 }, nameAttr: "data-lucide" });
   }
