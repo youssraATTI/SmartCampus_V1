@@ -8,7 +8,7 @@ async function renderRoleDashboard(main) {
     "<h2>Bonjour, " +
     escapeHtml(name) +
     "</h2>" +
-    '<p class="muted">Résumé de votre activité sur le campus.</p></div>' +
+    '<a class="dash-planning" href="school.html">Consulter l’emploi du temps →</a></div>' +
     '<div id="dashStats" class="kpi-grid"></div>' +
     '<div class="dash-grid">' +
     '<section class="panel"><div class="panel-head"><h3>Prochaines réservations</h3><a href="bookings.html">Tout voir</a></div><div id="dashBookings"></div></section>' +
@@ -45,7 +45,7 @@ async function renderRoleDashboard(main) {
     const occ = await apiGet("/api/admin/occupancy");
     const occN = occ.ok ? occ.data.totalActiveBookings ?? occ.data.total ?? 0 : 0;
     kpis = [
-      { label: "Occupation campus", value: occN, href: "occupancy.html" },
+      { label: "Demandes actives", value: occN, href: "occupancy.html" },
       { label: "À venir", value: upN, href: "bookings.html" },
       { label: "Terminées", value: pastN, href: "bookings.html" },
       { label: "Annulées", value: cancN, href: "bookings.html" },
@@ -111,25 +111,17 @@ async function renderRoleDashboard(main) {
     : emptyState("Aucune notification", "Vous serez informé des changements de réservation.");
 
   const extra = document.getElementById("dashExtra");
-  if (role === "ADMIN" && allBk && allBk.ok) {
-    const byMonth = {};
-    (allBk.data.bookings || []).forEach((b) => {
-      if (!b.start) return;
-      const m = b.start.slice(0, 7);
-      byMonth[m] = (byMonth[m] || 0) + 1;
-    });
-    const keys = Object.keys(byMonth).sort().slice(-6);
-    const bars = keys.map((k) => ({
-      label: k.slice(5) + "/" + k.slice(2, 4),
-      value: byMonth[k],
-    }));
-    extra.innerHTML =
-      '<div class="dash-grid dash-grid-charts">' +
-      '<section class="panel"><div class="panel-head"><h3>Volume des réservations</h3></div>' +
-      simpleBarChart(bars, 120) +
-      "</section>" +
-      '<section class="panel"><div class="panel-head"><h3>Occupation</h3><a href="occupancy.html">Ouvrir</a></div>' +
-      '<p class="muted">Vue détaillée par salle et créneau.</p></section></div>';
+  if (role === "ADMIN" && allBk && allBk.ok && adminDash?.ok) {
+    const occ=adminDash.data?.occupancy||{};
+    const bars=Object.entries(occ.byRoom||{}).sort((a,b)=>b[1]-a[1]);
+    const max=Math.max(1,...bars.map(b=>b[1]));
+    extra.innerHTML=`<div class="dash-grid dash-grid-charts">
+      <section class="panel"><div class="panel-head"><h3>Réservations par salle</h3></div>
+      <p class="muted">Demandes non annulées ni refusées, toutes périodes.</p>
+      <div class="room-bars">${bars.map(([name,count])=>`<div class="room-bar"><span>${escapeHtml(name)}</span><div><i style="width:${100*count/max}%"></i></div><strong>${count}</strong></div>`).join("")||"Aucune réservation"}</div></section>
+      <section class="panel"><div class="panel-head"><h3>Taux d’occupation prévisionnel</h3><a href="occupancy.html">Détails</a></div>
+      <strong class="occupancy-value">${occ.occupancyRate??0} %</strong><progress value="${occ.occupancyRate??0}" max="100"></progress>
+      <p class="muted">${occ.occupiedHours?.toFixed(1)??0} h réservées sur ${occ.availableHours?.toFixed(1)??0} h disponibles. Salles ouvertes, du lundi au vendredi (8 h–18 h), sur les 7 prochains jours. Cours et réservations confirmées inclus.</p></section></div>`;
   } else {
     extra.innerHTML =
       '<section class="panel panel-wide quick-search">' +

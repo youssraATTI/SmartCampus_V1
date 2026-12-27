@@ -83,6 +83,7 @@ class YousraFeaturesIT {
     assertTrue(!bookings.edit(id,user,professor,"B-LAB1",start.minusYears(5).toString(),end).success());
     assertTrue(bookings.edit(id,user,professor,"B-LAB1",start.toString(),end).success());
     assertTrue(bookings.findById(id).orElseThrow().end().equals(end));
-    assertTrue((Integer)bookings.courseStats(user).get("count") > 0);
+    org.junit.jupiter.api.Assertions.assertEquals("PENDING",bookings.findById(id).orElseThrow().status());
+    assertTrue(bookings.validate(id,professor,user).forbidden());
   }
 }

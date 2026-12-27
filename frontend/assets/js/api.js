@@ -244,6 +244,7 @@ function navItems() {
   const role = getRole();
   const list = [...(NAV_BY_ROLE[role] || NAV_BY_ROLE.ETUDIANT)];
   list.splice(1,0,{id:"school",href:"school.html",label:"Cours et planning",icon:"calendar-days"});
+  if(["ADMIN","PERSONNEL"].includes(role)) list.splice(2,0,{id:"equipment",href:"equipment.html",label:"Équipements",icon:"box"});
   if(role==="ADMIN") list.splice(2,0,{id:"enrol",href:"enrol.html",label:"Scolarité",icon:"graduation-cap"});
   const unread = window.__scNotifUnread || 0;
   return list.map((it) => {
@@ -310,10 +311,8 @@ function renderTopbar(title, subtitle) {
     title +
     "</h1>" +
     (subtitle ? '<p class="sc-subtitle">' + subtitle + "</p>" : "") +
-    '<p class="sc-date">' +
-    pageDateLabel() +
-    "</p></div>" +
-    '<div class="sc-topbar-actions">' +
+    "</div>" +
+    '<div class="sc-topbar-actions"><time class="sc-date">' + pageDateLabel() + '</time>' +
     '<a href="rooms.html" class="sc-icon-btn" title="Rechercher une salle"><i data-lucide="search"></i></a>' +
     '<a href="notifications.html" class="sc-icon-btn" title="Notifications"><i data-lucide="bell"></i></a>' +
     '<button type="button" class="btn btn-outline btn-sm" onclick="logout()">D\u00e9connexion</button>' +
@@ -347,6 +346,7 @@ function mountApp(activeId, title, subtitle, buildMain) {
       renderTopbar(title, subtitle || "") +
       '<div id="main" class="sc-content"></div>' +
       '<footer class="sc-footer">SmartCampus \u00b7 ENSA Khouribga \u00b7 USMS</footer></div></div>';
+    initIcons(root);
     const main = document.getElementById("main");
     if (main) main.innerHTML = '<p class="muted" style="padding:12px 0">Chargement…</p>';
     try {
@@ -358,7 +358,7 @@ function mountApp(activeId, title, subtitle, buildMain) {
         main.innerHTML =
           '<div class="alert alert-error"><strong>Page indisponible.</strong> ' +
           escapeHtml(msg) +
-          '<p class="muted" style="margin-top:8px">Verifiez que l API tourne (START-SMARTCAMPUS.ps1) puis Ctrl+F5.</p></div>';
+          '<p class="muted" style="margin-top:8px">Actualisez la page ou réessayez dans quelques instants.</p></div>';
       }
     }
     initIcons(root);

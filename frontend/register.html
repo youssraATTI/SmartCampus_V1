@@ -4,14 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Demande d’accès - SmartCampus</title>
-  <link rel="stylesheet" href="assets/css/app.css?v=30" />
-<link rel="stylesheet" href="assets/css/school.css"></head>
+  <link rel="stylesheet" href="assets/css/app.css?v=60" />
+<link rel="stylesheet" href="assets/css/school.css?v=60"></head>
 <body class="auth-page">
   <main class="auth-card school-form" style="max-width:630px;width:100%;margin:auto">
     <div class="auth-logo"><a href="index.html"><img src="assets/images/ensa.webp" width="152" height="85" alt="ENSA Khouribga · Accueil SmartCampus" style="object-fit:contain"></a></div>
 <h1>Demander un accès</h1>
 <p>Vous n’avez pas reçu votre adresse institutionnelle ou vous l’avez oubliée ? Préparez votre passage à la scolarité de l’ENSA Khouribga.</p>
-<p class="muted">Portail de démonstration. Utilisez des données fictives. N’indiquez aucun mot de passe ni numéro de pièce d’identité.</p>
+
 <form id="request"><div class="school-grid">
 <label>Nom<input name="last" required maxlength="60" autocomplete="family-name"></label>
 <label>Prénom<input name="first" required maxlength="60" autocomplete="given-name"></label>
@@ -23,7 +23,7 @@
 <button class="btn btn-primary" type="submit">Envoyer à la scolarité</button></form>
 <div id="result" class="school-result" role="status"></div>
 <p class="footer-links"><a href="login.html">Retour à la connexion</a> · <a href="reset-password.html">J’ai reçu un code</a></p></main>
-<script src="assets/js/api-config.js?v=12"></script><script src="assets/js/app-shared.js?v=4"></script><script src="assets/js/api.js?v=21"></script>
+<script src="assets/js/api-config.js?v=12"></script><script src="assets/js/app-shared.js?v=60"></script><script src="assets/js/api.js?v=60"></script>
 <script>
 document.querySelector("#request").onsubmit=async e=>{
   e.preventDefault();

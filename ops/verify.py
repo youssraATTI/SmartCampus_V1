@@ -30,7 +30,7 @@ account = {"email":"samira.bennani@ensa.ma", "password":"Samira2026!"}
 token = api("/api/auth/login", account)["token"]
 start = dt.datetime.now().replace(hour=10, minute=0, second=0, microsecond=0) + dt.timedelta(days=7)
 booking = dict(roomId="AMPHI-A", start=start.isoformat(),
-               end=(start+dt.timedelta(hours=1)).isoformat(), recurring=False)
+               end=(start+dt.timedelta(hours=1)).isoformat(), recurring=False,reason="Travail de groupe")
 created = api("/api/bookings", booking, token, 201)["bookings"][0]
 api("/api/bookings", booking, token, 409)
 admin = api("/api/auth/login", {"email":"admin@ensa.ma","password":"admin12345"})["token"]
@@ -77,16 +77,22 @@ issued = api("/api/school/requests/"+ref,decision,admin)
 api("/api/school/requests/"+ref,decision,admin,409)
 api("/api/auth/reset-password",dict(token=issued["code"],newPassword="DemoPass2026!"))
 newjwt=api("/api/auth/login",dict(email=decision["email"],password="DemoPass2026!"))["token"]
-session=dict(booking,room="A-204",group="MGSI3",module="DevOps",type="TP")
-api("/api/school/sessions",session,prof)
-assert any(s["module"]=="DevOps" for s in api("/api/school/me",token=newjwt)["sessions"])
-api("/api/school/sessions",dict(session,room="B-LAB1"),prof,409)
-assert api("/api/bookings/courses",token=prof)["count"] >= 1
+session_start=start.replace(hour=19)
+session=dict(booking,room="A-204",group="MGSI3",module="DevOps",type="TP",semester="5",
+             start=session_start.isoformat(),end=(session_start+dt.timedelta(hours=1)).isoformat())
+proposal=api("/api/school/sessions",session,prof)["id"]
+assert not any(s["start"]==session["start"] and s["module"]=="DevOps" for s in api("/api/school/me",token=newjwt)["sessions"])
+api("/api/school/proposals/"+proposal,{"approve":True},prof,403)
+api("/api/school/proposals/"+proposal,{"approve":True},admin)
+lesson=next(s for s in api("/api/school/me",token=newjwt)["sessions"] if s["start"]==session["start"] and s["module"]=="DevOps")
+api("/api/bookings/courses",token=prof)
 assert any(n["subject"]=="Nouvelle séance" for n in notifications(newjwt))
-lesson=next(s for s in api("/api/school/me",token=newjwt)["sessions"] if s["module"]=="DevOps")
-api("/api/bookings/"+lesson["id"], token=prof, method="DELETE")
-assert not api("/api/school/me",token=newjwt)["sessions"]
+api("/api/bookings/"+lesson["id"],token=prof,expected=403,method="DELETE")
+cancel=api("/api/school/sessions",dict(session,action="CANCEL",target=lesson["id"]),prof)["id"]
+api("/api/school/proposals/"+cancel,{"approve":True},admin)
+assert not any(s["id"]==lesson["id"] for s in api("/api/school/me",token=newjwt)["sessions"])
 assert any(n["subject"]=="Séance annulée" for n in notifications(newjwt))
+assert any(s["semester"]=="5" for s in api("/api/school/me",token=newjwt)["sessions"])
 print("Enrolment, activation, lessons, collision and cancellation OK")
 assert "/api/bookings/{id}" in api("/v3/api-docs")["paths"]
 with urllib.request.urlopen(base+"/swagger-ui/index.html") as page:
@@ -162,9 +168,11 @@ assert {"ROOM_EXPORT","ROLE_CHANGE","WAIT_JOIN","WAIT_NOTIFY","WAIT_LEAVE"} <= {
 print("SC-21 SC-30 SC-35 SC-39: waitlist persistence, privacy, export and notifications OK")
 
 pending=api("/api/bookings",booking,token,201)["bookings"][0]
-assert pending["id"] in [b["id"] for b in api("/api/bookings/review",token=prof)["bookings"]]
-api("/api/bookings/"+pending["id"]+"/validate",{},prof)
-series=api("/api/bookings",dict(booking,roomId="A-204",recurring=True),changed,201)
+api("/api/bookings/review",token=prof,expected=403)
+assert pending["id"] in [b["id"] for b in api("/api/bookings/review",token=admin)["bookings"]]
+api("/api/bookings/"+pending["id"]+"/validate",{},prof,403)
+api("/api/bookings/"+pending["id"]+"/validate",{},admin)
+series=api("/api/bookings",dict(booking,roomId="A-204",recurring=True,start=start.replace(hour=20).isoformat(),end=start.replace(hour=21).isoformat()),changed,201)
 assert len(series["bookings"])==4
 print("SC-27 and SC-28 OK")
 
@@ -181,3 +189,18 @@ api("/api/profile",token=active,expected=401)
 api(users_url,sample,admin,409)
 assert {"USER_CREATE","USER_UPDATE","USER_DELETE"} <= {e["type"] for e in audit(admin)}
 print("Admin CRUD OK")
+
+# Inventory access, persistence-compatible records and catalog coherence.
+api("/api/admin/equipment",token=token,expected=403)
+equipment=api("/api/admin/equipment",dict(name="Projecteur test",roomId="AMPHI-A",status="FUNCTIONAL",notes=""),admin)["equipment"]
+assert "Projecteur test" in api("/api/rooms/AMPHI-A",token=token)["equipment"]
+api("/api/admin/equipment/"+equipment["id"],dict(equipment,status="BROKEN",notes="Panne"),admin,method="PUT")
+assert "Projecteur test" not in api("/api/rooms/AMPHI-A",token=token)["equipment"]
+test_booking=dict(booking,start=start.replace(hour=22).isoformat(),end=start.replace(hour=23).isoformat())
+api("/api/bookings",dict(test_booking,reason=""),token,400)
+refused=api("/api/bookings",test_booking,prof,201)["bookings"][0]
+assert refused["status"]=="PENDING" and refused["reason"]==test_booking["reason"]
+api("/api/bookings/"+refused["id"]+"/reject",{},prof,403)
+api("/api/bookings/"+refused["id"]+"/reject",{},admin)
+assert any(r["id"]==refused["id"] and r["status"]=="REJECTED" for r in api("/api/bookings?period=cancelled",token=prof)["bookings"])
+print("Booking reasons, review rights and equipment catalog OK")

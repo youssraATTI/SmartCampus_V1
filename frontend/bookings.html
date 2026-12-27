@@ -4,22 +4,22 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>R&eacute;servations - SmartCampus</title>
-  <link rel="stylesheet" href="assets/css/app.css?v=30" />
-  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="assets/css/app.css?v=60" />
+
 </head>
 <body class="app-body">
   <div id="root"></div>
   <script src="assets/js/api-config.js?v=12"></script>
-  <script src="assets/js/app-shared.js?v=4"></script>
-  <script src="assets/js/app-metier.js?v=4"></script>
-  <script src="assets/js/api.js?v=20"></script>
+  <script src="assets/js/app-shared.js?v=60"></script>
+  <script src="assets/js/app-metier.js?v=60"></script>
+  <script src="assets/js/api.js?v=60"></script>
   <script>
     mountApp("bookings", "R\u00e9servations", "Planifiez et suivez vos cr\u00e9neaux", async (main) => {
       const role = getRole();
       const p = getRoleProfile(role);
       const prefill = new URLSearchParams(location.search).get("room") || "";
       const focusPending = new URLSearchParams(location.search).get("focus") === "pending";
-      const canApprove = ["ADMIN","PERSONNEL","PROFESSEUR"].includes(role);
+      const canApprove = ["ADMIN","PERSONNEL"].includes(role);
       const submitLabel = p.submitLabel;
 
       main.innerHTML =
@@ -35,6 +35,7 @@
             <select id="roomId" required><option value="">Chargement...</option></select>
             <label>D&eacute;but</label><input id="start" type="datetime-local" required />
             <label>Fin</label><input id="end" type="datetime-local" required />
+            <label for="reason">Motif de réservation</label><textarea id="reason" required maxlength="500" rows="3" placeholder="Ex. travail de groupe, présentation, réunion…"></textarea>
             ${p.recurrence ? '<label class="check-row"><input type="checkbox" id="recurring" /> Récurrence hebdomadaire (4 semaines)</label>' : ""}
             <button class="btn btn-primary btn-block" type="submit">${submitLabel}</button>
           </form>
@@ -51,7 +52,7 @@
               <select id="periodFilter">
                 <option value="upcoming">A venir</option>
                 <option value="past">Passees</option>
-                <option value="cancelled">Annulees</option>
+                <option value="cancelled">Annulées / refusées</option>
                 <option value="all">Toutes</option>
               </select>
             </div>
@@ -104,10 +105,11 @@
             <h3 id="editTitle">Modifier la réservation</h3>
             <p class="muted">${escapeHtml(booking.roomId)} · ${bookingStatusLabel(booking.status)}</p>
             <label>Debut</label>
-            <p class="muted">${booking.recurring ? "Seule cette occurrence sera modifiée. " : ""}${role === "ETUDIANT" ? "La modification sera soumise à validation." : ""}</p>
+            <p class="muted">${booking.recurring ? "Seule cette occurrence sera modifiée. " : ""}${["ETUDIANT","PROFESSEUR"].includes(role) ? "La modification sera soumise à validation." : ""}</p>
             <input id="editStart" type="datetime-local" />
             <label>Fin</label>
             <input id="editEnd" type="datetime-local" />
+            <label for="editReason">Motif</label><textarea id="editReason" required maxlength="500" rows="3"></textarea>
             <div class="btn-group" style="margin-top:12px">
               <button type="button" class="btn btn-primary" id="saveEdit">Enregistrer</button>
               <button type="button" class="btn btn-outline" id="cancelEdit">Annuler</button>
@@ -117,6 +119,7 @@
         const toLocal = (s) => (s || "").slice(0, 16);
         document.getElementById("editStart").value = toLocal(booking.start);
         document.getElementById("editEnd").value = toLocal(booking.end);
+        document.getElementById("editReason").value = booking.reason || "";
         document.getElementById("cancelEdit").onclick = () => (host.innerHTML = "");
         document.getElementById("modalBg").onclick = (e) => {
           if (e.target.id === "modalBg") host.innerHTML = "";
@@ -126,6 +129,7 @@
             roomId: booking.roomId,
             start: document.getElementById("editStart").value + ":00",
             end: document.getElementById("editEnd").value + ":00",
+            reason: document.getElementById("editReason").value.trim(),
           });
           if (!res.ok) {
             alert(apiMessage(res, "Modification impossible pour ce créneau."));
@@ -150,11 +154,6 @@
           return;
         }
         let rows = r.data.bookings || [];
-        if(role==="PROFESSEUR" && (!period || !["PAST","CANCELLED"].includes(period))) {
-          const review=await apiGet("/api/bookings/review",true);
-          if(review.ok) rows=review.data.bookings.concat(rows);
-          else alert(apiMessage(review));
-        }
         if (st && st.value) rows = rows.filter((b) => b.status === st.value);
         Object.keys(bookingsById).forEach((k) => delete bookingsById[k]);
         rows.forEach((b) => {
@@ -167,18 +166,19 @@
         list.innerHTML = rows
           .map((b) => {
             const showApprove = new Date(b.start)>new Date() &&
-              canApprove && b.status === "PENDING" && (b.userEmail || "").toLowerCase() !== getEmail().toLowerCase();
-            const canEdit = b.status !== "CANCELLED" && new Date(b.start) > new Date() && (["ADMIN","PERSONNEL"].includes(role) || b.userEmail?.toLowerCase() === getEmail().toLowerCase());
+              canApprove && b.status === "PENDING";
+            const canEdit = ["PENDING","CONFIRMED"].includes(b.status) && new Date(b.start) > new Date() && (["ADMIN","PERSONNEL"].includes(role) || b.userEmail?.toLowerCase() === getEmail().toLowerCase());
             return `<div class="room-card" style="margin-bottom:10px">
             <strong>${escapeHtml(b.roomId)}</strong>
             <span class="tag ${bookingStatusClass(b.status)}">${bookingStatusLabel(b.status)}</span>
             ${b.recurring ? '<span class="tag tag-wait">Recurrent</span>' : ""}
             <p class="muted">${formatDateTime(b.start)} → ${formatDateTime(b.end)}</p>
             ${b.userEmail ? `<p class="muted">${escapeHtml(b.userEmail)}</p>` : ""}
+            <p class="booking-reason"><strong>Motif :</strong> ${escapeHtml(b.reason || "Non renseigné")}</p>
             <div class="btn-group" style="margin-top:8px">
               ${canEdit ? `<button class="btn btn-outline btn-sm" data-cancel="${escapeHtml(b.id)}">Annuler</button>` : ""}
               ${canEdit ? `<button class="btn btn-outline btn-sm" data-edit="${escapeHtml(b.id)}">Modifier</button>` : ""}
-              ${showApprove ? `<button class="btn btn-primary btn-sm" data-val="${escapeHtml(b.id)}">Confirmer</button>` : ""}
+              ${showApprove ? `<button class="btn btn-primary btn-sm" data-val="${escapeHtml(b.id)}">Confirmer</button> <button class="btn btn-outline btn-sm" data-reject="${escapeHtml(b.id)}">Refuser</button>` : ""}
             </div></div>`;
           })
           .join("");
@@ -198,6 +198,12 @@
             loadList();
           })
         );
+        list.querySelectorAll("[data-reject]").forEach(btn=>btn.onclick=async()=>{
+          if(!confirm("Refuser cette demande ?")) return;
+          const res=await apiPost("/api/bookings/"+btn.dataset.reject+"/reject",{},true);
+          if(!res.ok) alert(apiMessage(res));
+          loadList();
+        });
         list.querySelectorAll("[data-edit]").forEach((btn) =>
           btn.addEventListener("click", () => {
             const b = bookingsById[btn.dataset.edit];
@@ -240,6 +246,7 @@
           start: document.getElementById("start").value + ":00",
           end: document.getElementById("end").value + ":00",
           recurring,
+          reason: document.getElementById("reason").value.trim(),
         };
         const assigneeEl = document.getElementById("assigneeEmail");
         if (assigneeEl) {
@@ -268,7 +275,7 @@
           offer.append(btn);
         }
         let okMsg =
-          role === "ETUDIANT"
+          ["ETUDIANT","PROFESSEUR"].includes(role)
             ? "Demande envoyée. Vous serez notifié après validation."
             : "Réservation enregistrée.";
         if (body.assigneeEmail) {

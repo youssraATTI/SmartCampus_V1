@@ -4,20 +4,20 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Occupation campus - SmartCampus</title>
-  <link rel="stylesheet" href="assets/css/app.css?v=30" />
-  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="assets/css/app.css?v=60" />
+
 </head>
 <body class="app-body">
   <div id="root"></div>
   <script src="assets/js/api-config.js?v=12"></script>
-  <script src="assets/js/app-shared.js?v=3"></script>
-  <script src="assets/js/api.js?v=20"></script>
+  <script src="assets/js/app-shared.js?v=60"></script>
+  <script src="assets/js/api.js?v=60"></script>
   <script>
     if (!requireAuth()) throw new Error("auth");
     if (!guardRoles(["PERSONNEL", "ADMIN"])) throw new Error("role");
     mountApp("occupancy", "Occupation du campus", "Réservations actives par bâtiment et par salle", async (main) => {
       main.innerHTML = `<div id="alert" hidden></div>
-        <div class="grid-4" id="kpis"></div>
+        <div class="grid-4" id="kpis"></div><div class="card"><h3>Taux d’occupation prévisionnel</h3><div id="rate"></div></div>
         <div class="grid-2">
           <div class="card"><h3 class="section-title">Par batiment</h3><div id="byBuilding">${emptyState("Chargement", "")}</div></div>
           <div class="card"><h3 class="section-title">Par salle</h3><div id="byRoom">${emptyState("Chargement", "")}</div></div>
@@ -30,13 +30,14 @@
         showAlert(alertEl, apiMessage(r, "Les statistiques ne sont pas disponibles pour le moment."), "error");
         return;
       }
+      document.getElementById("rate").textContent=(r.data.occupancyRate??0)+" % · "+(r.data.occupiedHours??0).toFixed(1)+" h sur "+(r.data.availableHours??0).toFixed(1)+" h disponibles · du "+r.data.periodStart+" au "+r.data.periodEnd+" (lun.–ven., 8 h–18 h ; cours et réservations confirmées).";
       const total = r.data.totalActiveBookings ?? r.data.total ?? 0;
       const rooms = r.data.totalRooms ?? "—";
       document.getElementById("kpis").innerHTML = `
         <div class="stat-card"><h3>${total}</h3><p>Reservations actives</p></div>
         <div class="stat-card"><h3>${rooms}</h3><p>Salles catalogue</p></div>
-        <div class="stat-card"><h3>${Object.keys(r.data.byBuilding || {}).length}</h3><p>Batiments</p></div>
-        <div class="stat-card"><h3>${Object.keys(r.data.byRoom || {}).length}</h3><p>Salles occupees</p></div>`;
+        <div class="stat-card"><h3>${Object.keys(r.data.byBuilding || {}).length}</h3><p>Bâtiments avec demandes</p></div>
+        <div class="stat-card"><h3>${Object.keys(r.data.byRoom || {}).length}</h3><p>Salles avec demandes</p></div>`;
 
       if (getRole() === "ADMIN") {
         const button = document.createElement("button");

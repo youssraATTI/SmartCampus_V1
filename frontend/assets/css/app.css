@@ -1331,3 +1331,24 @@ table.data tbody tr:hover { background: #fafbfd; }
   .home-stats-inner { grid-template-columns: 1fr; }
   .home-hero { padding-top: 88px; }
 }
+/* Harmonisation du portail ENSA */
+.auth-page{display:grid;place-items:center;min-height:100dvh;padding:24px}
+.auth-card{margin:0 auto;max-width:455px;padding:30px 34px}
+.auth-card h1{text-align:center;font-size:1.65rem}.auth-card .lead{text-align:center}
+.auth-card .auth-logo{margin-bottom:14px}
+.sc-sidebar{padding:14px 12px;border-right:1px solid #dce4ed}
+.sc-brand{padding:4px 10px 14px}.sc-profile{padding:10px;margin:0 4px 10px}
+.sc-nav{gap:2px}.sc-nav a{padding:9px 11px;border-radius:7px}
+.sc-nav a.active{background:#e9f0fa;color:#174b83;border-left:3px solid #225d98;padding-left:8px}
+.sc-nav i,.sc-icon-btn i{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;flex:none}
+.sc-topbar{background:#fff;border-bottom:1px solid #dbe4ed;align-items:center;padding:18px 26px;margin-bottom:8px}
+.sc-topbar-actions{flex-wrap:wrap}.sc-date{margin:0 8px 0 0;font-weight:600}
+.sc-content{padding:12px 26px 30px}.dash-welcome{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.dash-welcome h2{margin:0}.dash-planning{font-size:.86rem;font-weight:600}
+.kpi-grid{margin:14px 0 18px}.kpi-card{border-radius:9px}.panel,.card{border-radius:10px}
+.room-bars{display:grid;gap:13px;padding:14px 0}.room-bar{display:grid;grid-template-columns:minmax(65px,100px) 1fr 28px;gap:12px;align-items:center;font-size:.83rem}
+.room-bar>div{height:13px;background:#e8eef5;border-radius:4px;overflow:hidden}.room-bar i{display:block;height:100%;background:#225f9b;border-radius:4px}
+.occupancy-value{font-size:2.1rem;color:#164c82;display:block;margin:16px 0 8px}
+progress{width:100%;height:10px;accent-color:#225f9b}
+.booking-reason{font-size:.85rem;color:#3e5167;overflow-wrap:anywhere}
+@media(max-width:760px){.sc-content,.sc-topbar{padding:14px}.sc-date{font-size:.75rem}.auth-card{padding:24px}.sc-topbar-actions{gap:5px}}

@@ -6,7 +6,7 @@
   <meta name="description" content="SmartCampus — plateforme ENSA Khouribga pour la réservation et la gestion des salles." />
   <title>SmartCampus — ENSA Khouribga</title>
   <link rel="icon" href="assets/images/ensa.webp">
-  <link rel="stylesheet" href="assets/css/accueil.css">
+  <link rel="stylesheet" href="assets/css/accueil.css?v=60">
 </head>
 <body id="accueil">
 
@@ -19,37 +19,45 @@
     })();
   </script>
 
-  
+
 <header><div class="wrap bar">
 <a href="#accueil" class="brand"><img src="assets/images/ensa.webp" alt="ENSA Khouribga"><span>SmartCampus</span></a>
-<nav aria-label="Navigation principale"><a href="#fonctionnalites">Réservations</a><a href="#apropos">À propos</a><a href="#contact">Contact</a></nav>
+<nav aria-label="Navigation principale"><a href="#accueil">Accueil</a><a href="#services">Espace pédagogique</a><a href="#fonctionnalites">Réservations</a><a href="#apropos">À propos</a><a href="contact.html">Contact</a></nav>
 <a class="button" href="login.html">Connexion</a>
 </div></header>
 <main>
 <section class="hero"><div class="wrap split">
 <div>
 <p class="label">ENSA Khouribga</p>
-<h1>Vos cours et vos salles<br>à l’ENSA</h1>
-<p class="intro">Consultez les séances de votre promotion, retrouvez vos modules et réservez une salle pour vos travaux de groupe.</p>
+<h1>Le portail de la vie académique</h1>
+<p class="intro">Retrouvez votre emploi du temps, les informations de votre promotion et les salles disponibles à l’ENSA Khouribga.</p>
 <div class="actions"><a class="button" href="login.html">Accéder à mon espace <span aria-hidden="true">→</span></a><a href="register.html">Demander un accès</a></div>
 </div>
 <img class="room" src="assets/images/salle.svg" alt="" width="620" height="480">
+</div></section>
+<section id="services" class="wrap block services"><h2>Votre espace SmartCampus</h2>
+<div class="services-grid">
+<a href="login.html"><h3>Étudiants</h3><p>Emploi du temps, notifications de cours et demandes de réservation.</p><span>Accéder à mon espace →</span></a>
+<a href="login.html"><h3>Enseignants</h3><p>Planning des séances, demandes de rattrapage et réservation des salles.</p><span>Accéder à mon espace →</span></a>
+<a href="login.html"><h3>Personnel et administration</h3><p>Gestion des salles, des équipements, des emplois du temps et des demandes.</p><span>Accéder à mon espace →</span></a>
 </div></section>
 <section id="fonctionnalites" class="wrap block">
 <h2>De la demande à la confirmation</h2>
 <ol id="parcours">
 <li><h3>Choisir une salle</h3><p>Dans le catalogue, vérifiez le bâtiment, l’étage et le nombre de places. Pour un exposé, pensez à vérifier la présence d’un vidéoprojecteur.</p></li>
 <li><h3>Proposer un horaire</h3><p>Indiquez le début et la fin de votre séance. Si la salle est déjà réservée, choisissez un autre horaire ou une autre salle.</p></li>
-<li><h3>Suivre la réponse</h3><p>Retrouvez le statut dans « Mes réservations ». Une demande étudiante reste en attente jusqu’à sa validation par l’administration.</p></li>
+<li><h3>Suivre la réponse</h3><p>Retrouvez le statut dans « Mes réservations ». Les demandes des étudiants et enseignants sont validées par le personnel ou l’administration.</p></li>
 </ol></section>
 <section id="apropos"><div class="wrap block about">
 <div><p class="label">À propos</p><h2>SmartCampus à l’ENSA Khouribga</h2></div>
-<div><p>Nous avons développé SmartCampus dans le cadre du module DevOps à l’École nationale des sciences appliquées de Khouribga, rattachée à l’Université Sultan Moulay Slimane.</p>
-<p>Notre point de départ était une question simple. Comment éviter que deux groupes prévoient d’utiliser la même salle au même moment ? SmartCampus réunit les demandes des étudiants et des enseignants et vérifie les créneaux déjà occupés avant de les enregistrer.</p>
-<p>Les enseignants peuvent programmer des séances récurrentes. Le personnel suit l’occupation des salles par bâtiment et l’administration traite les demandes en attente.</p>
-<strong>Ce projet pédagogique ne remplace pas les démarches officielles auprès de l’École.</strong></div>
+<div><p>SmartCampus centralise la gestion des espaces et des emplois du temps de l’École nationale des sciences appliquées de Khouribga, établissement de l’Université Sultan Moulay Slimane.</p>
+<p>La scolarité rattache chaque étudiant à sa filière et à son année. Les enseignants disposent de leur planning, tandis que le personnel organise les enseignements, vérifie les disponibilités et suit l’état des équipements.</p>
+<p>Une adresse institutionnelle est nécessaire pour accéder aux services du portail.</p></div>
 </div></section>
 </main>
-<footer id="contact"><div class="wrap"><h2>Contacter l’École</h2>
-<address><a href="mailto:contact.ensak@usms.ma">contact.ensak@usms.ma</a><a href="tel:+212523492335">+212 5 23 49 23 35</a><a href="contact.html#map-title">Bd Béni Amir, BP 77, Khouribga ↗</a></address></div></footer>
+<footer id="contact"><div class="wrap">
+<div class="footer-grid"><div class="footer-brand"><img src="assets/images/ensa.webp" alt="ENSA Khouribga"><h3>SmartCampus</h3><p>École nationale des sciences appliquées de Khouribga<br>Université Sultan Moulay Slimane</p></div>
+<div><h3>Accès au portail</h3><a href="login.html">Connexion</a><a href="register.html">Demander un accès</a><a href="forgot-password.html">Mot de passe oublié</a></div>
+<div><h3>Contact de l’école</h3><address><a href="mailto:contact.ensak@usms.ma">contact.ensak@usms.ma</a><a href="tel:+212523492335">+212 5 23 49 23 35</a><span>Bd Béni Amir, BP 77, Khouribga</span><a href="contact.html">Informations et localisation →</a></address></div></div>
+<div class="footer-bottom"><span>ENSA Khouribga · SmartCampus</span><a href="#accueil">Retour en haut ↑</a></div></div></footer>
 </body></html>

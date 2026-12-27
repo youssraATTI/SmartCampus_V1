@@ -23,6 +23,8 @@ public class SchoolController {
   public record Decision(Student student, String email, boolean verified, boolean existing, boolean reject) {}
   private final Map<String,Ticket> requests;
   private final Map<String,Student> directory;
+  public record Proposal(String id,String owner,String action,String target,String group,String module,int semester,String type,String room,String start,String end,String reason,String status) {}
+  private final Map<String,Proposal> proposals;
   private final JwtAuth jwt;
   private final LoginService users;
   private final PasswordResetService resets;
@@ -37,6 +39,7 @@ public class SchoolController {
     db=persistent ? jdbc : null;
     requests=persistent ? new CampusMap<>(db,"school-request",Ticket.class) : new ConcurrentHashMap<>();
     directory=roster.students;
+    proposals=persistent ? new CampusMap<>(db,"school-proposal",Proposal.class) : new ConcurrentHashMap<>();
   }
 
   @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
@@ -47,6 +50,7 @@ public class SchoolController {
       if(!users.userExists(email)) users.createUserByAdmin(email,"Prof2026!","PROFESSEUR");
     if(users.userExists("samira.bennani@ensa.ma"))
       directory.putIfAbsent("samira.bennani@ensa.ma",new Student("Samira","Bennani","MGSI",3));
+    bookings.seedTeachingWeeks();
   }
 
   private boolean admin(String auth) {
@@ -139,24 +143,99 @@ public class SchoolController {
     });
   }
 
+  private boolean staff(com.smartcampus.auth.UserRole role) {
+    return role==com.smartcampus.auth.UserRole.ADMIN || role==com.smartcampus.auth.UserRole.PERSONNEL;
+  }
+
   @PostMapping("/sessions")
   @Transactional
-  public ResponseEntity<?> schedule(@RequestHeader(value="Authorization",required=false) String auth,
+  public synchronized ResponseEntity<?> schedule(@RequestHeader(value="Authorization",required=false) String auth,
         @RequestBody Map<String,String> body) {
     var c=jwt.parseBearer(auth);
-    if(c==null || users.isLocked(c.email()) || !c.role().name().equals(users.findRole(c.email())))
-      return error(403,"Accès refusé.");
-    var module=com.smartcampus.booking.Programme.modules().stream().filter(m->m.name().equals(body.get("module"))
-        && m.group().equals(body.get("group")) && !m.email().isEmpty()).findFirst().orElse(null);
-    if(module==null || !(c.role().name().equals("ADMIN") || c.role().name().equals("PERSONNEL") ||
-       (c.role().name().equals("PROFESSEUR") && c.email().equals(module.email())))) return error(403,"Module non attribué.");
-    String type=body.getOrDefault("type","");
-    if(type==null || !Set.of("Cours","TD","TP").contains(type)) return error(400,"Type non valide.");
-    var result=bookings.schedule(module,type,body.get("room"),body.get("start"),body.get("end"));
+    if(c==null || !(staff(c.role()) || c.role().name().equals("PROFESSEUR"))) return error(403,"Accès refusé.");
+    lock();
+    String action=body.getOrDefault("action","ADD"), target=body.getOrDefault("target","");
+    if(!Set.of("ADD","MOVE","CANCEL").contains(action)) return error(400,"Action invalide.");
+    var lesson=action.equals("ADD")?null:bookings.lessonFor(target);
+    var slot=action.equals("ADD")?null:bookings.findById(target).orElse(null);
+    if(!action.equals("ADD") && (lesson==null || slot==null || !"CONFIRMED".equals(slot.status()) ||
+         !java.time.LocalDateTime.parse(slot.start()).isAfter(java.time.LocalDateTime.now()))) return error(409,"Séance déjà commencée ou indisponible.");
+    String group=lesson==null?body.get("group"):lesson.group();
+    String name=lesson==null?body.get("module"):lesson.module();
+    String semester=lesson==null?body.get("semester"):String.valueOf(lesson.semester());
+    var module=com.smartcampus.booking.Programme.modules().stream().filter(m->m.name().equals(name)
+        && m.group().equals(group) && !m.email().isEmpty() &&
+        (semester==null || semester.equals("0") || String.valueOf(m.semester()).equals(semester))).findFirst().orElse(null);
+    if(module==null || (!staff(c.role()) && !c.email().equals(module.email()))) return error(403,"Module non attribué.");
+    String type=lesson==null?body.getOrDefault("type",""):lesson.type();
+    if(!Set.of("Cours","TD","TP").contains(type)) return error(400,"Type non valide.");
+    String reason=body.getOrDefault("reason","");
+    if(!staff(c.role()) && !text(reason,500)) return error(400,"Indiquez le motif de la demande.");
+    String room=action.equals("CANCEL")?slot.roomId():body.get("room"),
+           start=action.equals("CANCEL")?slot.start():body.get("start"),
+           end=action.equals("CANCEL")?slot.end():body.get("end");
+    try {
+      var a=java.time.LocalDateTime.parse(start); var z=java.time.LocalDateTime.parse(end);
+      if(!a.isAfter(java.time.LocalDateTime.now()) || !z.isAfter(a) || !a.toLocalDate().equals(z.toLocalDate()))
+        return error(400,"Choisissez une séance future sur une même journée.");
+    }catch(Exception e){return error(400,"Horaires invalides.");}
+    if(!action.equals("CANCEL") && !text(room,20)) return error(400,"Choisissez une salle.");
+    var p=new Proposal(UUID.randomUUID().toString(),c.email(),action,target,module.group(),module.name(),module.semester(),type,room,start,end,reason,"PENDING");
+    if(staff(c.role())) return apply(p,c.email());
+    proposals.put(p.id(),p);
+    audit.log("SESSION_REQUEST",c.email(),p.id());
+    users.listUsersBrief().stream().filter(u->Set.of("ADMIN","PERSONNEL").contains(u.get("role")))
+        .forEach(u->inbox.notify(u.get("email"),"Demande de planning",p.module()+" · "+p.group()+" · "+p.action()));
+    return ResponseEntity.ok(Map.of("message","Demande transmise au personnel. Le planning reste inchangé.","id",p.id()));
+  }
+
+  private ResponseEntity<?> apply(Proposal p,String agent) {
+    var module=com.smartcampus.booking.Programme.modules().stream().filter(m->m.group().equals(p.group()) && m.name().equals(p.module()) && m.semester()==p.semester()).findFirst().orElse(null);
+    if(module==null) return error(400,"Module inconnu.");
+    com.smartcampus.booking.BookingService.Result result;
+    if(p.action().equals("ADD")) result=bookings.schedule(module,p.type(),p.room(),p.start(),p.end());
+    else {
+      var old=bookings.findById(p.target()).orElse(null);
+      if(old==null || bookings.lessonFor(p.target())==null || !old.userEmail().equals(module.email()) || !"CONFIRMED".equals(old.status()))
+        return error(409,"Séance indisponible.");
+      result=p.action().equals("MOVE")?
+        bookings.edit(p.target(),agent,com.smartcampus.auth.UserRole.PERSONNEL,p.room(),p.start(),p.end(),"Séance : "+p.module()):
+        bookings.cancel(p.target(),agent,com.smartcampus.auth.UserRole.PERSONNEL);
+    }
     if(!result.success()) return error(result.conflict()?409:400,result.message());
-    notifyGroup(new SessionChange(result.data().get(0).id(),"Nouvelle séance"));
-    audit.log("SESSION_CREATE",c.email(),result.data().get(0).id());
-    return ResponseEntity.ok(Map.of("message","Séance ajoutée au planning."));
+    var id=result.data().get(0).id();
+    String label=switch(p.action()){case "MOVE"->"Séance modifiée";case "CANCEL"->"Séance annulée";default->"Nouvelle séance";};
+    notifyGroup(new SessionChange(id,label));
+    if(!agent.equals(module.email())) inbox.notify(module.email(),label,p.module()+" · "+p.room()+" · "+p.start());
+    audit.log("SESSION_"+p.action(),agent,id);
+    return ResponseEntity.ok(Map.of("message",label+".","id",id));
+  }
+
+  @GetMapping("/proposals")
+  public ResponseEntity<?> proposals(@RequestHeader(value="Authorization",required=false) String auth) {
+    var c=jwt.parseBearer(auth);
+    if(c==null || !(staff(c.role()) || c.role().name().equals("PROFESSEUR"))) return error(403,"Accès refusé.");
+    return ResponseEntity.ok(Map.of("proposals",proposals.values().stream()
+        .filter(p->staff(c.role()) || p.owner().equals(c.email())).toList()));
+  }
+
+  @PostMapping("/proposals/{id}")
+  @Transactional
+  public synchronized ResponseEntity<?> decide(@RequestHeader(value="Authorization",required=false) String auth,
+      @PathVariable String id,@RequestBody Map<String,Boolean> body) {
+    var c=jwt.parseBearer(auth);
+    if(c==null || !staff(c.role())) return error(403,"Validation réservée au personnel.");
+    lock();
+    var p=proposals.get(id);
+    if(p==null || !"PENDING".equals(p.status())) return error(409,"Demande déjà traitée.");
+    boolean approve=Boolean.TRUE.equals(body.get("approve"));
+    if(approve){
+      var result=apply(p,c.email()); if(!result.getStatusCode().is2xxSuccessful()) return result;
+    }
+    proposals.put(id,new Proposal(p.id(),p.owner(),p.action(),p.target(),p.group(),p.module(),p.semester(),p.type(),p.room(),p.start(),p.end(),p.reason(),approve?"CONFIRMED":"REJECTED"));
+    inbox.notify(p.owner(),approve?"Demande de planning acceptée":"Demande de planning refusée",p.module()+" · "+p.start());
+    audit.log(approve?"SESSION_APPROVE":"SESSION_REJECT",c.email(),id);
+    return ResponseEntity.ok(Map.of("message",approve?"Demande acceptée.":"Demande refusée."));
   }
 
   @GetMapping("/me")

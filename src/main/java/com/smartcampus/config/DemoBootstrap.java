@@ -62,9 +62,9 @@ public class DemoBootstrap implements ApplicationRunner {
     notifications.notify("samira.bennani@ensa.ma", "Bienvenue sur SmartCampus",
         "Portail " + DemoCatalog.CAMPUS + " - consultez vos reservations et salles.");
     notifications.notify("samira.bennani@ensa.ma", "Reservation en attente",
-        "Salle A-204 le " + j2.toLocalDate() + " : validation par un professeur requise.");
-    notifications.notify("admin@ensa.ma", "Synchronisation demo",
-        "Jeu de donnees recharge (" + roomService.countRooms() + " salles).");
+        "Salle A-204 le " + j2.toLocalDate() + " : validation par le personnel requise.");
+    notifications.notify("admin@ensa.ma", "Catalogue du campus",
+        "Catalogue initialisé (" + roomService.countRooms() + " salles).");
     audit.log("DEMO_BOOT", "system@ensa.ma", DemoCatalog.CAMPUS + " dataset loaded");
   }
 }

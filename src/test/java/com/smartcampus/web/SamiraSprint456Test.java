@@ -84,14 +84,14 @@ class SamiraSprint456Test {
   void bookingConflictAndReminder() throws Exception {
     String student = token("samira.bennani@ensa.ma", "Samira2026!");
     DateTimeFormatter fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
-    LocalDateTime start = LocalDateTime.now().plusDays(10).withHour(9).withMinute(0).withSecond(0);
+    LocalDateTime start = LocalDateTime.now().plusDays(10).withHour(19).withMinute(0).withSecond(0);
     LocalDateTime end = start.plusHours(2);
     String json =
         "{\"roomId\":\"A-105\",\"start\":\""
             + start.format(fmt)
             + "\",\"end\":\""
             + end.format(fmt)
-            + "\",\"recurring\":false}";
+            + "\",\"recurring\":false,\"reason\":\"Travail de groupe\"}";
     mockMvc
         .perform(
             post("/api/bookings")
