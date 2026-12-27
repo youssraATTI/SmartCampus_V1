@@ -20,7 +20,7 @@ import java.time.Instant;
 public class SchoolController {
   public record Ticket(String id, Student student, String contact, String problem, String status,
                        String address, String date) {}
-  public record Decision(Student student, String email, boolean verified, boolean existing, boolean reject) {}
+  public record Decision(Student student, String email, boolean verified, boolean existing, boolean reject, String temporaryPassword) {}
   private final Map<String,Ticket> requests;
   private final Map<String,Student> directory;
   public record Proposal(String id,String owner,String action,String target,String group,String module,int semester,String type,String room,String start,String end,String reason,String status,String original) {}
@@ -108,6 +108,13 @@ public class SchoolController {
     Student s=direct ? d.student() : t.student();
     if(!d.verified() || !valid(s) || !text(d.email(),120)) return error(400,"Vérifiez le dossier au guichet.");
     String address=d.email().trim().toLowerCase(Locale.ROOT);
+    String initialPassword=d.temporaryPassword();
+    boolean initialPasswordSet=initialPassword!=null && !initialPassword.isEmpty();
+    if(initialPasswordSet && (!direct || d.existing()))
+      return error(400,"Le mot de passe provisoire est réservé à la création directe d’un nouveau compte.");
+    if(initialPasswordSet && (initialPassword.isBlank() || initialPassword.length()<LoginService.MIN_PASSWORD_LENGTH
+        || initialPassword.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>72))
+      return error(400,"Le mot de passe provisoire doit comporter au moins 8 caractères et au maximum 72 octets.");
     if(d.existing()) {
       if(!"ETUDIANT".equals(users.findRole(address))) return error(400,"Compte étudiant introuvable.");
       Student known=directory.get(address);
@@ -115,15 +122,15 @@ public class SchoolController {
           !known.last().trim().equalsIgnoreCase(s.last().trim())))
         return error(409,"Cette adresse est déjà attribuée à une autre identité.");
     } else {
-      var result=users.createUserByAdmin(address,UUID.randomUUID().toString(),"ETUDIANT");
+      var result=users.createUserByAdmin(address,initialPasswordSet?initialPassword:UUID.randomUUID().toString(),"ETUDIANT");
       if(!result.success()) return error(result.outcome()==LoginService.Outcome.INVALID?400:409,result.message());
     }
     directory.put(address,s);
     if(!direct) requests.put(id,new Ticket(id,s,"","","DONE",address,t.date()));
     audit.log(d.existing()?"STUDENT_LINK":"STUDENT_ENROL",agent,id+" "+address);
-    String code=d.existing() ? "" : resets.requestReset(address).orElseThrow();
+    String code=d.existing() || initialPasswordSet ? "" : resets.requestReset(address).orElseThrow();
     return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
-        .body(Map.of("email",address,"code",code));
+        .body(Map.of("email",address,"code",code,"temporaryPasswordSet",initialPasswordSet));
   }
 
   public record SessionChange(String id,String action) {}

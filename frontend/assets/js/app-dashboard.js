@@ -119,9 +119,9 @@ async function renderRoleDashboard(main) {
       <section class="panel"><div class="panel-head"><h3>Réservations par salle</h3></div>
       <p class="muted">Demandes non annulées ni refusées, toutes périodes.</p>
       <div class="room-bars">${bars.map(([name,count])=>`<div class="room-bar"><span>${escapeHtml(name)}</span><div><i style="width:${100*count/max}%"></i></div><strong>${count}</strong></div>`).join("")||"Aucune réservation"}</div></section>
-      <section class="panel"><div class="panel-head"><h3>Taux d’occupation prévisionnel</h3><a href="occupancy.html">Détails</a></div>
-      <strong class="occupancy-value">${occ.occupancyRate??0} %</strong><progress value="${occ.occupancyRate??0}" max="100"></progress>
-      <p class="muted">${occ.occupiedHours?.toFixed(1)??0} h réservées sur ${occ.availableHours?.toFixed(1)??0} h disponibles. Salles ouvertes, du lundi au vendredi (8 h–18 h), sur les 7 prochains jours. Cours et réservations confirmées inclus.</p></section></div>`;
+      <section class="panel"><div class="panel-head"><h3>Occupation confirmée sur 7 jours</h3><a href="occupancy.html">Détails</a></div>
+      <strong class="occupancy-value">${occ.availableHours>0?(occ.occupancyRate??0)+" %":"—"}</strong><progress value="${occ.occupancyRate??0}" max="100"></progress>
+      <p class="muted">${occ.occupiedHours?.toFixed(1)??0} h confirmées sur ${occ.availableHours?.toFixed(1)??0} h d’ouverture. ${occ.pendingHours?.toFixed(1)??0} h en attente · ${occ.freeHours?.toFixed(1)??0} h libres. Salles ouvertes, du lundi au vendredi (8 h–18 h). Consultez les graphiques pour comparer les salles et les jours.</p></section></div>`;
   } else {
     extra.innerHTML =
       '<section class="panel panel-wide quick-search">' +

@@ -16,7 +16,7 @@ Attendre que les deux services Compose soient sains, puis ouvrir http://127.0.0.
 - **Étudiant** : vérifier la promotion et l'emploi du temps par semestre/semaine, saisir le motif et envoyer une demande de réservation. Contrôler le conflit, l'historique et les notifications.
 - **Professeur** : consulter son planning ; demander un ajout ou un déplacement, ou signaler une absence. Le planning est inchangé avant l'approbation. Vérifier le statut de sa demande. Réservations : demander, modifier, annuler, éventuellement créer une série. Le professeur ne peut pas confirmer.
 - **Personnel** : dans Réservations, confirmer ou refuser une demande motivée. Dans Cours et planning, programmer une séance et traiter les propositions. Dans Équipements, ajouter un vidéoprojecteur, l'affecter à une salle et le mettre en maintenance. Vérifier que le filtre de disponibilité du catalogue ne le propose plus. Consulter les statistiques.
-- **Administrateur** : mêmes droits de gestion, plus Scolarité, CRUD utilisateurs, déblocage, sécurité, audit et export. Vérifier le graphique des réservations par salle et le taux d'occupation prévisionnel.
+- **Administrateur** : mêmes droits de gestion, plus Scolarité, CRUD utilisateurs, inscription directe avec mot de passe provisoire facultatif (ou code d’activation), déblocage, sécurité, audit et export. Vérifier le graphique des réservations par salle et les graphiques d’occupation par salle et par jour. Les heures confirmées, en attente et libres s’additionnent à la capacité d’ouverture ; choisir une salle avec des heures libres puis vérifier son créneau exact.
 
 ## Cas de recette croisés
 

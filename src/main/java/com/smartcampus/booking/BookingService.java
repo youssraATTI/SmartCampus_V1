@@ -571,46 +571,107 @@ public class BookingService {
     Map<String, Long> byRoom = new LinkedHashMap<>();
     var teachingIds=new java.util.HashSet<>(timetable.keySet());
     Map<String, Long> byBuilding = new LinkedHashMap<>();
-    store.values().stream()
+    var snapshot = new ArrayList<>(store.values());
+    snapshot.stream()
         .filter(r -> active(r) && !teachingIds.contains(r.id()))
-        .forEach(
-            r -> {
-              byRoom.merge(r.roomId(), 1L, Long::sum);
-              roomService
-                  .findById(r.roomId())
-                  .ifPresent(room -> byBuilding.merge(room.building(), 1L, Long::sum));
-            });
-    long roomsWithBooking = byRoom.size();
-    int roomCount = roomService.countRooms();
+        .forEach(r -> {
+          byRoom.merge(r.roomId(), 1L, Long::sum);
+          roomService.findById(r.roomId())
+              .ifPresent(room -> byBuilding.merge(room.building(), 1L, Long::sum));
+        });
+    long total = byRoom.values().stream().mapToLong(Long::longValue).sum();
     Map<String, Object> stats = new LinkedHashMap<>();
     stats.put("byRoom", byRoom);
     stats.put("byBuilding", byBuilding);
-    stats.put("totalActiveBookings", countActive());
-    stats.put("total", countActive());
-    stats.put("roomsWithActiveBooking", roomsWithBooking);
-    stats.put("totalRooms", roomCount);
+    stats.put("totalActiveBookings", total);
+    stats.put("total", total);
+    stats.put("roomsWithActiveBooking", byRoom.size());
+    stats.put("totalRooms", roomService.countRooms());
+
     var today=java.time.LocalDate.now();
     var open=roomService.listForRole(UserRole.ADMIN,true,null);
-    var reserved=store.values().stream().filter(r->"CONFIRMED".equals(r.status())).toList();
-    long occupied=0, available=0;
+    var confirmed=snapshot.stream().filter(r->"CONFIRMED".equals(r.status())).toList();
+    var blocked=snapshot.stream().filter(r->"CONFIRMED".equals(r.status()) || "PENDING".equals(r.status())).toList();
+    Map<String,long[]> roomTotals=new LinkedHashMap<>();
+    List<Map<String,Object>> dayRows=new ArrayList<>(), roomRows=new ArrayList<>();
+    long[] totalMinutes=new long[3]; // capacity, confirmed, pending-only
+    for (var room:open) roomTotals.put(String.valueOf(room.get("id")),new long[3]);
     for(int day=0;day<7;day++){
       var date=today.plusDays(day);
       if(date.getDayOfWeek().getValue()>5) continue;
       var from=date.atTime(8,0); var to=date.atTime(18,0);
+      long[] daily=new long[3];
       for(var room:open){
-        available+=600;
-        for(var r:reserved){
-          if(!room.get("id").equals(r.roomId())) continue;
-          var a=parse(r.start()); var b=parse(r.end());
-          if(a.isBefore(to)&&b.isAfter(from))
-            occupied+=java.time.Duration.between(a.isAfter(from)?a:from,b.isBefore(to)?b:to).toMinutes();
+        String id=String.valueOf(room.get("id"));
+        long occupied=unionMinutes(confirmed,id,from,to);
+        long pending=unionMinutes(blocked,id,from,to)-occupied;
+        long[] minutes={600,occupied,pending};
+        for(int i=0;i<3;i++){
+          roomTotals.get(id)[i]+=minutes[i];
+          daily[i]+=minutes[i];
+          totalMinutes[i]+=minutes[i];
         }
       }
+      var row=occupancyRow(daily);
+      row.put("date",date.toString());
+      dayRows.add(row);
     }
-    stats.put("occupancyRate",available==0?0:Math.round(1000.0*occupied/available)/10.0);
-    stats.put("occupiedHours",occupied/60.0); stats.put("availableHours",available/60.0);
+    for(var room:open){
+      String id=String.valueOf(room.get("id"));
+      var row=occupancyRow(roomTotals.get(id));
+      row.put("roomId",id);
+      row.put("building",room.get("building"));
+      roomRows.add(row);
+    }
+    stats.put("occupancyRate",occupancyRate(totalMinutes[1],totalMinutes[0]));
+    stats.put("occupiedHours",totalMinutes[1]/60.0);
+    stats.put("availableHours",totalMinutes[0]/60.0);
+    stats.put("pendingHours",totalMinutes[2]/60.0);
+    stats.put("freeHours",(totalMinutes[0]-totalMinutes[1]-totalMinutes[2])/60.0);
+    stats.put("openRooms",open.size());
+    stats.put("occupancyByRoom",roomRows);
+    stats.put("occupancyByDay",dayRows);
     stats.put("periodStart",today.toString()); stats.put("periodEnd",today.plusDays(6).toString());
     return stats;
+  }
+
+  private static double occupancyRate(long occupied,long capacity) {
+    return capacity==0?0:Math.round(1000.0*occupied/capacity)/10.0;
+  }
+
+  private static Map<String,Object> occupancyRow(long[] minutes) {
+    Map<String,Object> row=new LinkedHashMap<>();
+    row.put("capacityMinutes",minutes[0]);
+    row.put("confirmedMinutes",minutes[1]);
+    row.put("pendingMinutes",minutes[2]);
+    row.put("freeMinutes",minutes[0]-minutes[1]-minutes[2]);
+    row.put("occupancyRate",occupancyRate(minutes[1],minutes[0]));
+    return row;
+  }
+
+  private record TimeSpan(LocalDateTime start,LocalDateTime end) {}
+
+  /** Merge intersecting intervals so that a room-minute is never counted twice. */
+  private static long unionMinutes(List<Reservation> reservations,String room,LocalDateTime from,LocalDateTime to) {
+    List<TimeSpan> spans=new ArrayList<>();
+    for(var r:reservations){
+      if(!room.equals(r.roomId())) continue;
+      var a=parse(r.start()); var b=parse(r.end());
+      if(a==null || b==null) continue;
+      var start=a.isAfter(from)?a:from; var end=b.isBefore(to)?b:to;
+      if(start.isBefore(end)) spans.add(new TimeSpan(start,end));
+    }
+    spans.sort(java.util.Comparator.comparing(TimeSpan::start));
+    long seconds=0;
+    LocalDateTime start=null,end=null;
+    for(var span:spans){
+      if(start==null || span.start().isAfter(end)){
+        if(start!=null) seconds+=java.time.Duration.between(start,end).getSeconds();
+        start=span.start(); end=span.end();
+      }else if(span.end().isAfter(end)) end=span.end();
+    }
+    if(start!=null) seconds+=java.time.Duration.between(start,end).getSeconds();
+    return seconds/60;
   }
 
   private Map<String, Object> toView(Reservation r) {

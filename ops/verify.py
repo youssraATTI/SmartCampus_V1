@@ -209,3 +209,36 @@ api("/api/bookings/"+refused["id"]+"/reject",{},prof,403)
 api("/api/bookings/"+refused["id"]+"/reject",{},admin)
 assert any(r["id"]==refused["id"] and r["status"]=="REJECTED" for r in api("/api/bookings?period=cancelled",token=prof)["bookings"])
 print("Booking reasons, review rights and equipment catalog OK")
+
+# Direct enrolment: a provisional password never returned or exposed, correct promotion rendered.
+direct=dict(student=dict(first="Imane",last="Exemple",track="MGSI",year=3),
+            email="imane.planning@ensa.ma",verified=True,temporaryPassword="StartDemo2026!")
+api("/api/school/requests/direct",direct,personnel,403)
+api("/api/school/requests/direct",dict(direct,temporaryPassword="short"),admin,400)
+result=api("/api/school/requests/direct",direct,admin)
+assert result["temporaryPasswordSet"] is True and result["code"]=="" and direct["temporaryPassword"] not in json.dumps(result)
+student_jwt=api("/api/auth/login",dict(email=direct["email"],password=direct["temporaryPassword"]))["token"]
+planning=api("/api/school/me",token=student_jwt)
+assert planning["group"]=="MGSI3" and planning["sessions"]
+api("/api/school/requests/direct",dict(direct,existing=True),admin,400)
+linked=api("/api/school/requests/direct",dict(direct,existing=True,temporaryPassword=""),admin)
+assert linked["temporaryPasswordSet"] is False and linked["code"]==""
+api("/api/profile/password",dict(currentPassword=direct["temporaryPassword"],newPassword="ChangedDemo2026!"),student_jwt,method="PUT")
+api("/api/auth/login",dict(email=direct["email"],password="ChangedDemo2026!"))
+assert direct["temporaryPassword"] not in json.dumps(audit(admin))
+
+# Occupancy decomposition: same live database and access constraints for both charts.
+occ=api("/api/admin/occupancy",token=personnel)
+api("/api/admin/occupancy",token=token,expected=403)
+open_ids={r["id"] for r in api("/api/rooms?availableOnly=true",token=personnel)["rooms"]}
+assert {r["roomId"] for r in occ["occupancyByRoom"]}==open_ids
+assert len(occ["occupancyByDay"])==5
+for dimension in ("occupancyByRoom","occupancyByDay"):
+    rows=occ[dimension]
+    for row in rows:
+        assert row["confirmedMinutes"]+row["pendingMinutes"]+row["freeMinutes"]==row["capacityMinutes"]
+        assert all(row[k]>=0 for k in ("confirmedMinutes","pendingMinutes","freeMinutes"))
+        assert 0<=row["occupancyRate"]<=100
+    for key,hours in (("capacityMinutes","availableHours"),("confirmedMinutes","occupiedHours"),("pendingMinutes","pendingHours"),("freeMinutes","freeHours")):
+        assert abs(sum(r[key] for r in rows)/60-occ[hours])<1e-6
+print("Direct student enrolment, password change and occupancy chart totals OK")

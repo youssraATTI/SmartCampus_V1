@@ -84,4 +84,34 @@ class BookingServiceTest {
     assertTrue(stats.containsKey("byBuilding"));
     assertTrue(((java.util.Map<?, ?>) stats.get("byBuilding")).size() >= 1);
   }
+
+  @Test
+  void occupancyUsesOpenWeekdayCapacityAndMergesIntervals() {
+    var date=java.time.LocalDate.now();
+    while(date.getDayOfWeek().getValue()>5) date=date.plusDays(1);
+    var from=date.atTime(7,0);
+    bookingService.seedDemo("a@ensa.ma","ETUDIANT","A-204",from,from.plusHours(3),false,"CONFIRMED");
+    bookingService.seedDemo("a@ensa.ma","ETUDIANT","A-204",from.plusHours(2),from.plusHours(4),false,"CONFIRMED");
+    bookingService.seedDemo("a@ensa.ma","ETUDIANT","A-204",from.plusHours(3),from.plusHours(5),false,"PENDING");
+    bookingService.seedDemo("a@ensa.ma","ETUDIANT","A-204",from.plusHours(5),from.plusHours(6),false,"CANCELLED");
+    bookingService.seedDemo("a@ensa.ma","ETUDIANT","A-204",from.plusHours(6),from.plusHours(7),false,"REJECTED");
+    bookingService.seedDemo("a@ensa.ma","ETUDIANT","D-TP3",from,from.plusHours(3),false,"CONFIRMED");
+    var stats=bookingService.occupancyStats();
+    assertEquals(5,stats.get("openRooms"));
+    assertEquals(250.0,stats.get("availableHours"));
+    assertEquals(3.0,stats.get("occupiedHours"));
+    assertEquals(1.0,stats.get("pendingHours"));
+    assertEquals(246.0,stats.get("freeHours"));
+    assertEquals(1.2,stats.get("occupancyRate"));
+    var rows=(java.util.List<?>) stats.get("occupancyByRoom");
+    assertEquals(5,rows.size());
+    var room=rows.stream().map(x->(java.util.Map<?,?>)x).filter(x->"A-204".equals(x.get("roomId"))).findFirst().orElseThrow();
+    assertEquals(3000L,room.get("capacityMinutes"));
+    assertEquals(180L,room.get("confirmedMinutes"));
+    assertEquals(60L,room.get("pendingMinutes"));
+    assertEquals(2760L,room.get("freeMinutes"));
+    var daily=(java.util.List<?>) stats.get("occupancyByDay");
+    assertEquals(5,daily.size());
+    assertEquals(180L,daily.stream().map(x->(java.util.Map<?,?>)x).mapToLong(x->((Number)x.get("confirmedMinutes")).longValue()).sum());
+  }
 }

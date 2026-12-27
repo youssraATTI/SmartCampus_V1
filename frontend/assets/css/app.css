@@ -1352,3 +1352,33 @@ table.data tbody tr:hover { background: #fafbfd; }
 progress{width:100%;height:10px;accent-color:#225f9b}
 .booking-reason{font-size:.85rem;color:#3e5167;overflow-wrap:anywhere}
 @media(max-width:760px){.sc-content,.sc-topbar{padding:14px}.sc-date{font-size:.75rem}.auth-card{padding:24px}.sc-topbar-actions{gap:5px}}
+
+/* Campus occupancy: a shared 0–100% scale, with distinct booking states. */
+.occupation-period{color:var(--muted);font-size:.93rem;margin:0 0 14px}
+.occupation-export{margin:0 0 14px}
+.occupation-kpis{margin-bottom:20px}
+.occupation-kpi{border-top:3px solid #255989;padding:18px}
+.occupation-kpi.confirmed{border-top-color:#326da0}
+.occupation-kpi.pending{border-top-color:#c58b28}
+.occupation-kpi.free{border-top-color:#368269}
+.occupation-kpi p{margin:0 0 8px;font-size:.91rem;font-weight:600}
+.occupation-kpi small{display:block;color:var(--muted);margin-top:6px;line-height:1.4}
+.occupation-panel .section-title{font-size:1.11rem;margin-bottom:4px}
+.occupation-panel>.muted{margin-top:0}
+.occupation-legend{display:flex;flex-wrap:wrap;gap:18px;margin:18px 0;font-size:.85rem}
+.occupation-legend span{display:inline-flex;align-items:center;gap:7px}
+.occupation-legend i{width:12px;height:12px;border-radius:3px}
+.occupation-track .confirmed,.occupation-legend .confirmed{background:#326da0}
+.occupation-track .pending,.occupation-legend .pending{background:#d5a04a}
+.occupation-track .free,.occupation-legend .free{background:#85bca5}
+.occupation-axis{display:flex;justify-content:space-between;margin:0 72px 6px 108px;color:var(--muted);font-size:.72rem}
+.occupation-row{display:grid;grid-template-columns:96px minmax(0,1fr) 60px;gap:12px;align-items:start;padding:10px 0;border-bottom:1px solid var(--border)}
+.occupation-row>strong{font-size:.88rem;padding-top:4px}
+.occupation-track{display:flex;height:25px;border-radius:5px;overflow:hidden;background:#e8edf2}
+.occupation-track i{display:block;height:100%;flex-shrink:0}
+.occupation-row-detail{font-size:.73rem;line-height:1.5;margin-top:4px;color:var(--muted)}
+.occupation-percent{text-align:right;white-space:nowrap;color:#255989}
+.occupation-insight{background:#eef5f8;border-left:3px solid #326da0;padding:12px 14px;margin:18px 0 0;font-size:.88rem;line-height:1.55}
+.occupation-method{margin-top:18px;font-size:.87rem;color:var(--muted);line-height:1.6}
+.occupation-method summary{cursor:pointer;font-weight:600;color:var(--navy)}
+@media(max-width:620px){.occupation-row{grid-template-columns:65px minmax(0,1fr) 45px;gap:7px}.occupation-axis{margin-left:72px;margin-right:52px}.occupation-row>strong{font-size:.73rem}.occupation-row-detail{font-size:.7rem}.occupation-panel{padding:15px}}
