@@ -1331,3 +1331,39 @@ table.data tbody tr:hover { background: #fafbfd; }
   .home-stats-inner { grid-template-columns: 1fr; }
   .home-hero { padding-top: 88px; }
 }
+/* Layout partagé */
+body.auth-page{box-sizing:border-box;min-height:100dvh;margin:0;display:grid;place-items:center;grid-template-columns:minmax(0,1fr);padding:clamp(12px,3vh,32px)}
+.auth-page .auth-card{width:min(100%,420px);box-sizing:border-box;margin:0;padding:clamp(20px,3vh,32px)}
+.auth-card .auth-logo{margin:0 auto 10px}
+.sc-topbar{align-items:center;padding-block:20px 6px;gap:12px}
+.sc-topbar h1{font-size:clamp(1.25rem,2vw,1.6rem);letter-spacing:-.035em}
+.sc-topbar-actions,.dash-welcome,.week-tools{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.dash-welcome{justify-content:space-between;margin:0 0 16px}
+.dash-welcome h2,.week-tools h3,.sc-date{margin:0}
+.dash-welcome h2{font-size:1.1rem;font-weight:600}
+.sc-date{font-size:.86rem;color:#435770}
+.sc-content{padding-top:12px}
+.sc-content :is(.panel,.sheet,.stat-card,.room-card,.card){border:1px solid #dfe7f1;border-radius:16px;box-shadow:0 3px 10px #132e5607}
+.sc-content .stat-card{padding:18px}
+.sc-content textarea{display:block;box-sizing:border-box;width:100%;resize:vertical;font:inherit;border:1px solid #bbcadd;border-radius:9px;padding:11px;margin:6px 0 14px}
+.request-reason{white-space:pre-wrap;overflow-wrap:anywhere}
+.week-tools h3{margin-right:auto}
+.week-board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(144px,1fr);overflow-x:auto;gap:10px;margin:18px 0}
+.day-col{padding:12px 8px;min-height:146px;background:#f4f7fb;border-radius:12px;color:#183758;text-transform:capitalize}
+.slot{padding:11px 9px;margin-top:10px;line-height:1.5;background:#e1edff;border-left:3px solid #2464ba;border-radius:7px;font-size:.82rem;text-transform:none;overflow-wrap:anywhere}
+.slot strong{display:block;margin:5px 0}
+.slot small{font-weight:700;color:#185194;font-size:.8rem}
+.room-bars{max-height:325px;overflow:auto}
+.room-bars>div{display:grid;grid-template-columns:minmax(76px,1fr) 2fr 62px;gap:8px;align-items:center;font-size:.83rem;padding:7px 0}
+.room-bars b{overflow-wrap:anywhere}
+.room-bars meter{width:100%;height:16px}
+.room-bars meter::-webkit-meter-optimum-value{background:#2368c4}
+.room-bars span{text-align:right;font-variant-numeric:tabular-nums}
+#roomReport>div{min-width:0}
+#roomReport>div+div meter::-webkit-meter-optimum-value{background:#078479}
+@media(max-width:680px){.week-board{display:flex;flex-direction:column}.day-col{min-height:auto}.day-col p{margin:4px}.sc-topbar-actions{gap:6px}.sc-date{font-size:.78rem}.week-tools h3{width:100%}}
+
+.kpi-grid .kpi-card{border-radius:15px;padding:18px;box-shadow:0 3px 10px #132e5607}
+.kpi-grid .kpi-card:hover{border-color:#6694ca}
+.sc-icon-btn i,.sc-nav i{display:inline-flex;align-items:center}
+.sc-content .dash-grid{gap:18px}
