@@ -1,7 +1,9 @@
 name: SmartCampus verification
 on:
   push:
-    branches: [feature/smartcampus-final-integration]
+    branches: [main, feature/smartcampus-final-integration]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read

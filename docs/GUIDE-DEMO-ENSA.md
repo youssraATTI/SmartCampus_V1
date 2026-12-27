@@ -5,7 +5,8 @@
 Dans le dossier local de SmartCampus, après ouverture de Docker Desktop :
 
 ```powershell
-git pull --ff-only origin feature/smartcampus-final-integration
+git switch main
+git pull --ff-only origin main
 powershell -NoProfile -ExecutionPolicy Bypass -File .\ops\demo.ps1
 ```
 

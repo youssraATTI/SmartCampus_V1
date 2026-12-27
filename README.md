@@ -1,4 +1,4 @@
-# SmartCampus · branche de validation
+# SmartCampus · version finale
 
 Cette version sert les pages et les API depuis le même JAR. Deux conteneurs Compose suffisent (Spring Boot et PostgreSQL). Les identifiants du catalogue de démonstration sont publics. Utiliser uniquement sur un poste de laboratoire avec des données fictives.
 
@@ -24,7 +24,7 @@ Pas de vrai courriel. Compose active CAMPUS_DEMO_MAILBOX uniquement pour le labo
 
 ## Jenkins
 
-Configurer un job Pipeline depuis SCM sur la branche d’intégration. Le Jenkinsfile demande Java 17+, Maven et Docker sur l’agent. Lancer une première fois sans options. Les rapports Surefire et Failsafe et le JAR sont publiés. Le premier lancement rend les paramètres disponibles. Les options suivantes nécessitent un poste de labo dédié.
+Configurer un job Pipeline depuis SCM sur la branche `main`. Le Jenkinsfile demande Java 17+, Maven et Docker sur l’agent. Lancer une première fois sans options. Les rapports Surefire et Failsafe et le JAR sont publiés. Le premier lancement rend les paramètres disponibles. Les options suivantes nécessitent un poste de labo dédié.
 
 - MINIKUBE utilise Bash, OpenSSL, Git, kubectl et Minikube démarré sur le même agent. Voir k8s/README-TP5.md.
 - TP7 nécessite un agent Linux local persistant, la même instance Docker que le projet campusdemo en marche, Bash, SSH, Python 3, curl, Terraform, Ansible et ansible-lint. Créer dans Jenkins les identifiants smartcampus-ssh (clé SSH privée sans phrase de passe, utilisateur deploy) et vault-pass (fichier du mot de passe correspondant au Vault chiffré de l’équipe). Aucun secret privé dans Git. Utiliser un job de confiance, sans exécution de PR externes avec ces identifiants.
@@ -33,7 +33,7 @@ Configurer un job Pipeline depuis SCM sur la branche d’intégration. Le Jenkin
 
 ## Vérifier le déclenchement automatique de SmartCampus-Final
 
-1. Vérifier que le webhook GitHub pointe vers le chemin `/github-webhook/` du tunnel actif et que Jenkins écoute les événements GitHub pour la branche d’intégration.
+1. Vérifier que le webhook GitHub pointe vers le chemin `/github-webhook/` du tunnel actif et que Jenkins écoute les événements GitHub pour la branche `main`.
 2. Après un nouveau push, vérifier la livraison dans GitHub puis ouvrir la console du build Jenkins sans le lancer manuellement.
 3. Vérifier que GitHub a déclenché le build et que la révision récupérée correspond au commit envoyé. Une livraison réussie seule ne prouve pas le déclenchement. Les étapes Minikube et TP7 sont désactivées par défaut.
 
