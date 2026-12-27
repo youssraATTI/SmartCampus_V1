@@ -71,8 +71,9 @@ public class BookingService {
         var monday=first.plusWeeks(w);
         String key=parity+":"+monday;
         if(seededWeeks.containsKey(key)) continue;
+        final int semesterParity=parity;
         for(String track:List.of("MGSI","GI","IID")){
-          var modules=Programme.modules().stream().filter(m->m.group().startsWith(track) && m.semester()%2==parity && !m.email().isBlank()).toList();
+          var modules=Programme.modules().stream().filter(m->m.group().startsWith(track) && m.semester()%2==semesterParity && !m.email().isBlank()).toList();
           var preferred=switch(track){case "MGSI"->"A-105";case "GI"->"C-012";default->"B-LAB1";};
           var rooms=new ArrayList<>(catalog); if(rooms.remove(preferred)) rooms.add(0,preferred);
           int cursor=0;
