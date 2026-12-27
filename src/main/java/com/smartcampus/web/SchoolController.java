@@ -151,9 +151,16 @@ public class SchoolController {
     if(module==null || !(c.role().name().equals("ADMIN") || c.role().name().equals("PERSONNEL") ||
        (c.role().name().equals("PROFESSEUR") && c.email().equals(module.email())))) return error(403,"Module non attribué.");
     String type=body.getOrDefault("type","");
-    if(type==null || !Set.of("Cours","TD","TP").contains(type)) return error(400,"Type non valide.");
-    var result=bookings.schedule(module,type,body.get("room"),body.get("start"),body.get("end"));
+    if(type==null || !Set.of("Cours","TD","TP","Rattrapage").contains(type)) return error(400,"Type non valide.");
+    boolean proposal=c.role().name().equals("PROFESSEUR");
+    var result=bookings.schedule(module,type,body.get("room"),body.get("start"),body.get("end"),proposal);
     if(!result.success()) return error(result.conflict()?409:400,result.message());
+    if(proposal) {
+      bookings.requestReview(result.data().get(0));
+      audit.log("SESSION_PROPOSE",c.email(),result.data().get(0).id());
+      return ResponseEntity.ok(Map.of("message","Proposition en attente. Suivi dans Mes réservations."));
+    }
+    inbox.notify(module.email(),"Nouvelle séance",module.name()+" · "+body.get("start")+" · "+body.get("room"));
     notifyGroup(new SessionChange(result.data().get(0).id(),"Nouvelle séance"));
     audit.log("SESSION_CREATE",c.email(),result.data().get(0).id());
     return ResponseEntity.ok(Map.of("message","Séance ajoutée au planning."));
