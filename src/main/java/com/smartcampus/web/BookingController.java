@@ -133,11 +133,14 @@ public class BookingController {
     var c = jwtAuth.parseBearer(auth);
     if (c == null) return unauthorized();
     if (!roleAccess.canAccess(c.role(), "booking")) return forbidden();
-    var result = bookingService.edit(id, c.email(), c.role(), body.roomId(), body.start(), body.end());
+    var previous=bookingService.findById(id);
+    var result = bookingService.edit(id, c.email(), c.role(), body.roomId(), body.start(), body.end(),body.reason());
     if (result.forbidden()) return forbidden();
     if (!result.success()) return ResponseEntity.status(result.conflict() ? 409 : 400).body(Map.of("message",result.message()));
     var booking = result.data().get(0);
-    events.publishEvent(new SchoolController.SessionChange(id,"Séance modifiée"));
+    bookingService.requestReview(booking);
+    if(previous.map(r->"CONFIRMED".equals(r.status())).orElse(false))
+      events.publishEvent(new SchoolController.SessionChange(id,"Séance en cours de reprogrammation"));
     audit.log("BOOKING_EDIT", c.email(), id + " " + booking.start() + " - " + booking.end());
     notifications.notify(booking.userEmail(), "Réservation modifiée", booking.roomId() + " · " + booking.start()
         + ("PENDING".equals(booking.status()) ? " · En attente de validation" : ""));
@@ -162,7 +165,7 @@ public class BookingController {
             body.start(),
             body.end(),
             body.recurring(),
-            body.assigneeEmail());
+            body.assigneeEmail(),body.reason());
     if (result.conflict()) {
       audit.log("BOOKING_CONFLICT", claims.email(), body.roomId());
       return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", result.message()));
@@ -172,15 +175,9 @@ public class BookingController {
     }
     String notified =
         result.data().isEmpty() ? claims.email() : result.data().get(0).userEmail();
-    notifications.notify(notified, "Reservation enregistree", "Salle " + body.roomId() + " " + body.start());
-    notifications.notify(
-        notified,
-        "Rappel reservation",
-        "Votre creneau en salle "
-            + body.roomId()
-            + " commence le "
-            + body.start()
-            + ". Presentez-vous a l'heure au batiment concerne.");
+    result.data().forEach(bookingService::requestReview);
+    notifications.notify(notified, "PENDING".equals(result.data().get(0).status()) ?
+        "Demande en attente de validation" : "Réservation confirmée",body.roomId()+" · "+body.start());
     audit.log("BOOKING_CREATE", claims.email(), body.roomId() + " pour " + notified);
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(Map.of("message", "Reservation creee.", "bookings", result.data()));
@@ -193,6 +190,7 @@ public class BookingController {
     if (claims == null) {
       return unauthorized();
     }
+    var previous=bookingService.findById(id);
     BookingService.Result result = bookingService.cancel(id, claims.email(), claims.role());
     if (result.forbidden()) {
       return forbidden();
@@ -203,18 +201,23 @@ public class BookingController {
     var cancelled=result.data().get(0);
     delivery.event(cancelled.userEmail(),"Réservation annulée","Salle "+cancelled.roomId()+" · "+
         cancelled.start().replace('T',' ')+" — Consultez votre historique dans Réservations.");
-    events.publishEvent(new SchoolController.SessionChange(id,"Séance annulée"));
+    if(previous.map(r->"CONFIRMED".equals(r.status())).orElse(false)) events.publishEvent(new SchoolController.SessionChange(id,"Séance annulée"));
     audit.log("BOOKING_CANCEL", claims.email(), id);
     return ResponseEntity.ok(Map.of("message", "Reservation annulee."));
   }
 
   @org.springframework.transaction.annotation.Transactional
-  @GetMapping("/review")
-  public ResponseEntity<?> review(@RequestHeader(value="Authorization",required=false) String auth) {
+  @PostMapping("/{id}/reject")
+  public ResponseEntity<?> reject(@RequestHeader(value="Authorization",required=false) String auth,@PathVariable String id) {
     var c=jwtAuth.parseBearer(auth);
     if(c==null) return unauthorized();
-    if(c.role()!=com.smartcampus.auth.UserRole.PROFESSEUR) return forbidden();
-    return ResponseEntity.ok(Map.of("bookings",bookingService.pendingForTeacher(c.email())));
+    var result=bookingService.reject(id,c.role(),c.email());
+    if(result.forbidden()) return forbidden();
+    if(!result.success()) return ResponseEntity.badRequest().body(Map.of("message",result.message()));
+    var r=result.data().get(0);
+    delivery.event(r.userEmail(),"Demande refusée",r.roomId()+" · "+r.start());
+    audit.log("BOOKING_REJECT",c.email(),id);
+    return ResponseEntity.ok(Map.of("booking",r));
   }
 
   @PostMapping("/{id}/validate")
@@ -235,6 +238,7 @@ public class BookingController {
       return ResponseEntity.badRequest().body(Map.of("message", result.message()));
     }
     var confirmed = result.data().get(0);
+    events.publishEvent(new SchoolController.SessionChange(id,"Séance confirmée"));
     delivery.event(confirmed.userEmail(), "Réservation confirmée",
         "Votre réservation de la salle " + confirmed.roomId() + " du " + confirmed.start().replace('T', ' ') + " est confirmée.");
     audit.log("BOOKING_VALIDATE", claims.email(), id);
@@ -249,5 +253,5 @@ public class BookingController {
     return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", "Acces refuse."));
   }
 
-  public record CreateBooking(String roomId, String start, String end, boolean recurring, String assigneeEmail) {}
+  public record CreateBooking(String roomId, String start, String end, boolean recurring, String assigneeEmail, String reason) {}
 }
