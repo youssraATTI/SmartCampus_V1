@@ -47,7 +47,7 @@ public class DemoBootstrap implements ApplicationRunner {
       db.update("delete from campus_reset where expires_at <= ?", java.time.Instant.now().getEpochSecond());
       int first = db.update("insert into campus_records(kind,id,payload) values ('metadata','seed','1') " +
           "on conflict do nothing");
-      if (first == 0) return;
+      if (first == 0) { seedPlanning(); return; }
     }
     loginService.clearAllAccounts();
     DemoCatalog.seedUsers(loginService);
@@ -62,9 +62,10 @@ public class DemoBootstrap implements ApplicationRunner {
     notifications.notify("samira.bennani@ensa.ma", "Bienvenue sur SmartCampus",
         "Portail " + DemoCatalog.CAMPUS + " - consultez vos reservations et salles.");
     notifications.notify("samira.bennani@ensa.ma", "Reservation en attente",
-        "Salle A-204 le " + j2.toLocalDate() + " : validation par un professeur requise.");
+        "Salle A-204 le " + j2.toLocalDate() + " : validation par la scolarité requise.");
     notifications.notify("admin@ensa.ma", "Synchronisation demo",
         "Jeu de donnees recharge (" + roomService.countRooms() + " salles).");
+    seedPlanning();
     audit.log("DEMO_BOOT", "system@ensa.ma", DemoCatalog.CAMPUS + " dataset loaded");
   }
 }
