@@ -522,7 +522,7 @@ public class BookingService {
   }
 
   public int countActive() {
-    return (int) store.values().stream().filter(r -> !r.closed()).count();
+    return (int) store.values().stream().filter(r -> !r.closed() && parse(r.end()).isAfter(LocalDateTime.now())).count();
   }
 
   /** SC-50 : statistiques d'occupation par salle et par batiment. */
@@ -530,7 +530,7 @@ public class BookingService {
     Map<String, Long> byRoom = new LinkedHashMap<>();
     Map<String, Long> byBuilding = new LinkedHashMap<>();
     store.values().stream()
-        .filter(r -> !r.closed())
+        .filter(r -> "CONFIRMED".equals(r.status()) && parse(r.end()).isAfter(LocalDateTime.now()))
         .forEach(
             r -> {
               byRoom.merge(r.roomId(), 1L, Long::sum);
