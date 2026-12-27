@@ -36,7 +36,7 @@
             <label for="roomId">Salle</label>
             <select id="roomId" required><option value="">Chargement...</option></select>
             <label>D&eacute;but</label><input id="start" type="datetime-local" required />
-            <label>Fin</label><input id="end" type="datetime-local" required />
+            <label for="editEnd">Fin</label><input id="end" type="datetime-local" required />
             ${p.recurrence ? '<label class="check-row"><input type="checkbox" id="recurring" /> Récurrence hebdomadaire (4 semaines)</label>' : ""}
             <button class="btn btn-primary btn-block" type="submit">${submitLabel}</button>
           </form>
@@ -105,11 +105,10 @@
           <div class="modal-card" role="dialog" aria-labelledby="editTitle">
             <h3 id="editTitle">Modifier la réservation</h3>
             <p class="muted">${escapeHtml(booking.roomId)} · ${bookingStatusLabel(booking.status)}</p>
-            <label>Debut</label>
             <p class="muted">${booking.recurring ? "Seule cette occurrence sera modifiée. " : ""}La modification sera soumise à validation.</p>
             <label for="editReason">Motif de réservation</label>
             <textarea id="editReason" required maxlength="500" ${booking.lesson && booking.reason?"readonly":""}>${escapeHtml(booking.reason||"")}</textarea>
-            <input id="editStart" type="datetime-local" />
+            <label for="editStart">Début</label><input id="editStart" type="datetime-local" />
             <label>Fin</label>
             <input id="editEnd" type="datetime-local" />
             <div class="btn-group" style="margin-top:12px">
@@ -178,7 +177,7 @@
             <p class="muted">${formatDateTime(b.start)} → ${formatDateTime(b.end)}</p>
             ${b.userEmail ? `<p class="muted">${escapeHtml(b.userEmail)}</p>` : ""}
             <div class="btn-group" style="margin-top:8px">
-              ${canEdit ? `<button class="btn btn-outline btn-sm" data-cancel="${escapeHtml(b.id)}">Annuler</button>` : ""}
+              ${canEdit ? `<button class="btn btn-outline btn-sm" data-cancel="${escapeHtml(b.id)}">${b.lesson&&role==="PROFESSEUR"&&b.status==="CONFIRMED"?"Signaler une absence":"Annuler"}</button>` : ""}
               ${canEdit ? `<button class="btn btn-outline btn-sm" data-edit="${escapeHtml(b.id)}">Modifier</button>` : ""}
               ${showApprove ? `<button class="btn btn-primary btn-sm" data-val="${escapeHtml(b.id)}">Confirmer</button><button class="btn btn-outline btn-sm" data-reject="${escapeHtml(b.id)}">Refuser</button>` : ""}
             </div></div>`;
@@ -186,7 +185,7 @@
           .join("");
         list.querySelectorAll("[data-cancel]").forEach((btn) =>
           btn.addEventListener("click", async () => {
-            if (!confirm("Annuler cette reservation ?")) return;
+            if (!confirm(bookingsById[btn.dataset.cancel]?.lesson ? "Annuler cette séance ? Si elle est publiée, la promotion sera prévenue." : "Annuler cette réservation ?")) return;
             const cancelled=await apiDelete("/api/bookings/" + btn.dataset.cancel);
             if(!cancelled.ok) alert(apiMessage(cancelled));
             loadList();
