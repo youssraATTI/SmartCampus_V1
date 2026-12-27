@@ -129,7 +129,7 @@ public class RoomService {
     view.put("available", room.available());
     if (role != null && role != UserRole.ETUDIANT) {
       view.put("manager", room.manager());
-      view.put("bookingRules", room.bookingRules());
+      view.put("bookingRules", room.bookingRules()!=null && room.bookingRules().contains("validation prof") ? "Réservation : validation par le personnel ou l’administration." : room.bookingRules());
     }
     return view;
   }

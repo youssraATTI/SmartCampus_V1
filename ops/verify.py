@@ -81,10 +81,14 @@ session_start=start.replace(hour=19)
 session=dict(booking,room="A-204",group="MGSI3",module="DevOps",type="TP",semester="5",
              start=session_start.isoformat(),end=(session_start+dt.timedelta(hours=1)).isoformat())
 proposal=api("/api/school/sessions",session,prof)["id"]
-assert not any(s["start"]==session["start"] and s["module"]=="DevOps" for s in api("/api/school/me",token=newjwt)["sessions"])
+assert not any(dt.datetime.fromisoformat(s["start"])==session_start and s["module"]=="DevOps" for s in api("/api/school/me",token=newjwt)["sessions"])
 api("/api/school/proposals/"+proposal,{"approve":True},prof,403)
-api("/api/school/proposals/"+proposal,{"approve":True},admin)
-lesson=next(s for s in api("/api/school/me",token=newjwt)["sessions"] if s["start"]==session["start"] and s["module"]=="DevOps")
+personnel=api("/api/auth/login",{"email":"youssra.atti@ensa.ma","password":"Youssra2026!"})["token"]
+api("/api/school/proposals/"+proposal,{"approve":True},personnel)
+lesson=next(s for s in api("/api/school/me",token=newjwt)["sessions"] if dt.datetime.fromisoformat(s["start"])==session_start and s["module"]=="DevOps")
+conflict=api("/api/school/sessions",dict(session,room="B-LAB1"),prof)["id"]
+api("/api/school/proposals/"+conflict,{"approve":True},personnel,409)
+api("/api/school/proposals/"+conflict,{"approve":False},personnel)
 api("/api/bookings/courses",token=prof)
 assert any(n["subject"]=="Nouvelle séance" for n in notifications(newjwt))
 api("/api/bookings/"+lesson["id"],token=prof,expected=403,method="DELETE")

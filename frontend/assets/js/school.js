@@ -1,12 +1,14 @@
 mountApp("school","Cours et planning","Emploi du temps des promotions",async main=>{
  const role=getRole(),staff=["ADMIN","PERSONNEL"].includes(role),allowed=staff||role==="PROFESSEUR",esc=escapeHtml;
- let data,proposals=[],rooms=[];
+ let data,proposals=[],rooms=[],notifications=[];
  async function fetchAll(){
    const requests=[apiGet("/api/school/me")];
    if(allowed) requests.push(apiGet("/api/school/proposals"),apiGet("/api/rooms?availableOnly=true"));
+   else requests.push(apiGet("/api/profile/notifications"));
    const [r,p,rr]=await Promise.all(requests);
    if(!r.ok){main.textContent=apiMessage(r);return false;}
-   data=r.data; proposals=p?.ok?p.data.proposals:[]; rooms=rr?.ok?rr.data.rooms:[];
+   data=r.data; proposals=allowed&&p?.ok?p.data.proposals:[]; rooms=rr?.ok?rr.data.rooms:[];
+   notifications=!allowed&&p?.ok?p.data.items||[]:[];
    return true;
  }
  if(!await fetchAll())return;
@@ -23,6 +25,7 @@ mountApp("school","Cours et planning","Emploi du temps des promotions",async mai
  </div><div id="plan-status" class="school-result" role="status"></div>
  <div id="schedule" class="schedule-scroll"></div>
  <details class="module-list"><summary>Modules du semestre</summary><div id="programme"></div></details></section>
+ ${role==="ETUDIANT"?`<section class="sheet"><div class="panel-head"><h3>Informations sur mes cours</h3><a href="notifications.html">Toutes les notifications</a></div><div>${notifications.filter(n=>["Nouvelle séance","Séance modifiée","Séance annulée"].includes(n.subject||n.title)).slice(0,6).map(n=>`<article><strong>${esc(n.subject||n.title)}</strong><p>${esc(n.body||n.message)}</p></article>`).join("")||"<p>Aucun changement de planning signalé.</p>"}</div></section>`:""}
  ${allowed?`<section class="sheet school-form" id="editor"><h3 id="editor-title">${staff?"Programmer une séance":"Proposer une séance"}</h3>
  <form><input type="hidden" name="action" value="ADD"><input type="hidden" name="target">
  <label>Module<select required name="module"></select></label><div class="school-grid">
@@ -54,6 +57,7 @@ mountApp("school","Cours et planning","Emploi du temps des promotions",async mai
  function resetEditor(){
    if(!form)return;form.reset();form.elements.action.value="ADD";form.elements.target.value="";
    form.elements.module.disabled=false;form.elements.type.disabled=false;
+   for(const key of ["room","start","end"])form.elements[key].disabled=false;
    el("editor-title").textContent=staff?"Programmer une séance":"Proposer une séance";
    form.elements.module.innerHTML=modules.filter(m=>m.group===select.value&&m.semester===Number(semester.value)&&m.email)
      .map(m=>'<option value="'+esc(m.name)+'">'+esc(m.name+" · "+m.teacher)+'</option>').join("");
@@ -78,6 +82,7 @@ mountApp("school","Cours et planning","Emploi du temps des promotions",async mai
    form.elements.module.value=s.module;form.elements.module.disabled=true;
    form.elements.type.value=s.type;form.elements.type.disabled=true;
    form.elements.room.value=s.room;form.elements.start.value=s.start.slice(0,16);form.elements.end.value=s.end.slice(0,16);
+   for(const key of ["room","start","end"])form.elements[key].disabled=action==="CANCEL";
    el("editor-title").textContent=action==="CANCEL"?(staff?"Annuler la séance":"Signaler une absence"):(staff?"Modifier la séance":"Proposer un déplacement");
    el("editor").scrollIntoView({behavior:"smooth",block:"start"});
  }

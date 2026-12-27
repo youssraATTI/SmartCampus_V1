@@ -23,7 +23,7 @@ public class SchoolController {
   public record Decision(Student student, String email, boolean verified, boolean existing, boolean reject) {}
   private final Map<String,Ticket> requests;
   private final Map<String,Student> directory;
-  public record Proposal(String id,String owner,String action,String target,String group,String module,int semester,String type,String room,String start,String end,String reason,String status) {}
+  public record Proposal(String id,String owner,String action,String target,String group,String module,int semester,String type,String room,String start,String end,String reason,String status,String original) {}
   private final Map<String,Proposal> proposals;
   private final JwtAuth jwt;
   private final LoginService users;
@@ -180,7 +180,7 @@ public class SchoolController {
         return error(400,"Choisissez une séance future sur une même journée.");
     }catch(Exception e){return error(400,"Horaires invalides.");}
     if(!action.equals("CANCEL") && !text(room,20)) return error(400,"Choisissez une salle.");
-    var p=new Proposal(UUID.randomUUID().toString(),c.email(),action,target,module.group(),module.name(),module.semester(),type,room,start,end,reason,"PENDING");
+    var p=new Proposal(UUID.randomUUID().toString(),c.email(),action,target,module.group(),module.name(),module.semester(),type,room,start,end,reason,"PENDING",slot==null?"":slot.roomId()+"|"+slot.start()+"|"+slot.end());
     if(staff(c.role())) return apply(p,c.email());
     proposals.put(p.id(),p);
     audit.log("SESSION_REQUEST",c.email(),p.id());
@@ -198,6 +198,7 @@ public class SchoolController {
       var old=bookings.findById(p.target()).orElse(null);
       if(old==null || bookings.lessonFor(p.target())==null || !old.userEmail().equals(module.email()) || !"CONFIRMED".equals(old.status()))
         return error(409,"Séance indisponible.");
+      if(p.original()!=null && !p.original().equals(old.roomId()+"|"+old.start()+"|"+old.end())) return error(409,"Le créneau a changé depuis cette demande. Demandez une nouvelle proposition.");
       result=p.action().equals("MOVE")?
         bookings.edit(p.target(),agent,com.smartcampus.auth.UserRole.PERSONNEL,p.room(),p.start(),p.end(),"Séance : "+p.module()):
         bookings.cancel(p.target(),agent,com.smartcampus.auth.UserRole.PERSONNEL);
@@ -232,7 +233,7 @@ public class SchoolController {
     if(approve){
       var result=apply(p,c.email()); if(!result.getStatusCode().is2xxSuccessful()) return result;
     }
-    proposals.put(id,new Proposal(p.id(),p.owner(),p.action(),p.target(),p.group(),p.module(),p.semester(),p.type(),p.room(),p.start(),p.end(),p.reason(),approve?"CONFIRMED":"REJECTED"));
+    proposals.put(id,new Proposal(p.id(),p.owner(),p.action(),p.target(),p.group(),p.module(),p.semester(),p.type(),p.room(),p.start(),p.end(),p.reason(),approve?"CONFIRMED":"REJECTED",p.original()));
     inbox.notify(p.owner(),approve?"Demande de planning acceptée":"Demande de planning refusée",p.module()+" · "+p.start());
     audit.log(approve?"SESSION_APPROVE":"SESSION_REJECT",c.email(),id);
     return ResponseEntity.ok(Map.of("message",approve?"Demande acceptée.":"Demande refusée."));
