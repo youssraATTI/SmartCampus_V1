@@ -51,6 +51,7 @@ public class DemoBootstrap implements ApplicationRunner {
     }
     loginService.clearAllAccounts();
     DemoCatalog.seedUsers(loginService);
+    loginService.setBookingResponsibility("samira.bennani@ensa.ma", "DELEGATE");
     roomService.replaceAll(DemoCatalog.rooms());
     bookingService.clearAll();
     LocalDateTime j2 = LocalDateTime.now().plusDays(2).withHour(10).withMinute(0).withSecond(0);

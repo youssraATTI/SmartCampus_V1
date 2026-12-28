@@ -20,6 +20,7 @@ public class LoginService {
     if (!enabled) return;
     sharedDb = db;
     retired = new com.smartcampus.persistence.CampusMap<>(db, "retired-email", Boolean.class);
+    bookingResponsibilities = new com.smartcampus.persistence.CampusMap<>(db, "booking-responsibility", String.class);
     users = new com.smartcampus.persistence.CampusMap<>(db, "account", UserAccount.class);
     failedAttempts = new com.smartcampus.persistence.CampusMap<>(db, "attempts", Integer.class);
   }
@@ -33,6 +34,33 @@ public class LoginService {
             Pattern.compile("^[a-z0-9._%+-]+@ensa\\.ma$");
 
     private Map<String, Boolean> retired = new ConcurrentHashMap<>();
+    private Map<String, String> bookingResponsibilities = new ConcurrentHashMap<>();
+    public static final java.util.Set<String> BOOKING_RESPONSIBILITIES =
+        java.util.Set.of("DELEGATE", "CLUB_LEADER", "EVENT_LEADER");
+
+    public String bookingResponsibility(String email) {
+        return "ETUDIANT".equals(findRole(email))
+            ? bookingResponsibilities.getOrDefault(normalizeEmail(email), "") : "";
+    }
+
+    public boolean activeRole(String email, UserRole role) {
+        return role != null && role.name().equals(findRole(email)) && !isLocked(email);
+    }
+
+    public boolean canRequestBooking(String email, UserRole role) {
+        return activeRole(email, role) &&
+            (role != UserRole.ETUDIANT || !bookingResponsibility(email).isEmpty());
+    }
+
+    /** Only the administrator workflow and first demo initialization grant this privilege. */
+    public void setBookingResponsibility(String email, String responsibility) {
+        if (!"ETUDIANT".equals(findRole(email))) throw new IllegalArgumentException("Compte étudiant requis.");
+        if (responsibility == null || responsibility.isEmpty()) bookingResponsibilities.remove(normalizeEmail(email));
+        else {
+            if (!BOOKING_RESPONSIBILITIES.contains(responsibility)) throw new IllegalArgumentException("Responsabilité invalide.");
+            bookingResponsibilities.put(normalizeEmail(email), responsibility);
+        }
+    }
 
     public void lockDirectory() {
         if (sharedDb != null) {
@@ -44,6 +72,7 @@ public class LoginService {
     public void retire(String email) {
         retired.put(email,true);
         users.remove(email);
+        bookingResponsibilities.remove(normalizeEmail(email));
         failedAttempts.remove(email);
     }
 
@@ -63,6 +92,7 @@ public class LoginService {
 
     public void clearAllAccounts() {
         users.clear();
+        bookingResponsibilities.clear();
         failedAttempts.clear();
     }
 
@@ -154,7 +184,9 @@ public class LoginService {
         } catch (Exception ex) {
             return OperationResult.invalid("Role invalide.");
         }
-        users.put(normalized, new UserAccount(account.password(), UserRole.fromString(role).name()));
+        String assigned = UserRole.fromString(role).name();
+        if (!assigned.equals(account.role())) bookingResponsibilities.remove(normalized);
+        users.put(normalized, new UserAccount(account.password(), assigned));
         return OperationResult.ok("Role mis a jour.");
     }
 

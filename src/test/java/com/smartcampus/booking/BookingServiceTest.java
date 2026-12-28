@@ -21,15 +21,17 @@ class BookingServiceTest {
     RoomService rooms = new RoomService();
     rooms.replaceAll(DemoCatalog.rooms());
     LoginService login = new LoginService();
-    login.registerUser("a@ensa.ma", "test12345", "ETUDIANT");
+    login.registerUser("a@ensa.ma", java.util.UUID.randomUUID().toString(), "ETUDIANT");
+    login.setBookingResponsibility("a@ensa.ma","DELEGATE");
+    login.registerUser("prof@ensa.ma",java.util.UUID.randomUUID().toString(),"PROFESSEUR");
     bookingService = new BookingService(rooms, login);
   }
 
   @Test
-  void detectsOverlapOnSameRoom() {
+  void professorCanCompeteButTwoProfessorsCannot() {
     BookingService.Result first =
         bookingService.create(
-            "etudiant@ensa.ma",
+            "a@ensa.ma",
             UserRole.ETUDIANT,
             "A-204",
             java.time.LocalDate.now().plusDays(7) + "T10:00:00",
@@ -47,8 +49,10 @@ class BookingServiceTest {
             java.time.LocalDate.now().plusDays(7) + "T13:00:00",
             false,
             null);
-    assertFalse(second.success());
-    assertTrue(second.conflict());
+    assertTrue(second.success());
+    var third=bookingService.create("prof@ensa.ma",UserRole.PROFESSEUR,"A-204",
+        second.data().get(0).start(),second.data().get(0).end(),false,null);
+    assertTrue(third.conflict());
   }
 
   @Test
@@ -73,7 +77,7 @@ class BookingServiceTest {
   @Test
   void occupancyGroupsByBuilding() {
     bookingService.create(
-        "a@ensa.ma",
+        "prof@ensa.ma",
         UserRole.PROFESSEUR,
         "A-204",
         java.time.LocalDate.now().plusDays(7) + "T10:00:00",

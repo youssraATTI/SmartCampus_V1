@@ -24,6 +24,9 @@ function apiMessage(res, fallback) {
   return fallback || "Impossible de traiter la demande. Réessayez ultérieurement.";
 }
 
+function bookingResponsibilityLabel(value) {
+  return ({DELEGATE:"Délégué de classe",CLUB_LEADER:"Responsable de club",EVENT_LEADER:"Responsable d’événement"})[value] || "Non autorisé";
+}
 function bookingStatusLabel(st) {
   if (st === "PENDING") return "En attente";
   if (st === "CONFIRMED") return "Confirmée";

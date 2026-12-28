@@ -159,9 +159,13 @@ public class BookingService {
     if(sharedDb!=null) sharedDb.execute("select pg_advisory_xact_lock(703)");
   }
 
+  /** Serialize administrator privilege changes with reservation decisions in PostgreSQL. */
+  public void lockAuthorizationChanges() { lockSchedule(); }
+
   @org.springframework.transaction.annotation.Transactional
   public synchronized int joinWaitlist(String room, String start, String end, String email) {
     lockSchedule();
+    if(!loginService.canRequestBooking(email,UserRole.ETUDIANT)) return 403;
     var from=parse(start); var to=parse(end);
     if(from==null || to==null || !from.isAfter(LocalDateTime.now()) || !to.isAfter(from)
         || !roomService.findById(room).map(r->r.available()).orElse(false)) return 400;
@@ -261,8 +265,9 @@ public class BookingService {
   @org.springframework.transaction.annotation.Transactional
   public synchronized Result create(String actorEmail, UserRole role, String roomId, String start,
       String end, boolean recurring, String assigneeEmail, String reason) {
+    lockSchedule();
+    if (!loginService.canRequestBooking(actorEmail,role)) return Result.forbidden("Réservation réservée aux étudiants responsables autorisés et aux comptes actifs.");
     if (!validReason(reason)) return Result.bad("Indiquez un motif de réservation (1 à 500 caractères).");
-    if (sharedDb != null) sharedDb.execute("select pg_advisory_xact_lock(703)");
     String beneficiary = resolveBeneficiary(actorEmail, role, assigneeEmail);
     if (beneficiary == null) {
       if (role == UserRole.ADMIN) {
@@ -288,14 +293,14 @@ public class BookingService {
       return Result.bad("Les professeurs et le personnel peuvent créer une réservation récurrente.");
     }
     String rid = roomId.toUpperCase(Locale.ROOT);
-    if (hasOverlap(rid, startDt, endDt, null)) {
+    if (blocksRequest(rid, startDt, endDt, null, role==UserRole.PROFESSEUR)) {
       return Result.conflict("Cette salle est déjà réservée sur ce créneau. Choisissez un autre horaire ou une autre salle.");
     }
     List<Reservation> created = new ArrayList<>();
     String status = bookingStatusFor(role, actorEmail, userEmail);
     int occurrences = recurring ? 4 : 1;
     for (int i = 1; i < occurrences; i++) {
-      if (hasOverlap(rid, startDt.plusWeeks(i), endDt.plusWeeks(i), null)) {
+      if (blocksRequest(rid, startDt.plusWeeks(i), endDt.plusWeeks(i), null, role==UserRole.PROFESSEUR)) {
         return Result.conflict("Conflit sur une occurrence recurrente (semaine +" + i + ").");
       }
     }
@@ -379,6 +384,35 @@ public class BookingService {
     return false;
   }
 
+  private List<Reservation> overlaps(String roomId, LocalDateTime start, LocalDateTime end, String excludeId) {
+    return store.values().stream().filter(r -> !r.id().equals(excludeId) && active(r)
+        && r.roomId().equalsIgnoreCase(roomId) && parse(r.start())!=null && parse(r.end())!=null
+        && start.isBefore(parse(r.end())) && end.isAfter(parse(r.start()))).toList();
+  }
+
+  private boolean pendingStudent(Reservation r) {
+    return "PENDING".equals(r.status()) && "ETUDIANT".equals(loginService.findRole(r.userEmail()));
+  }
+
+  private boolean priorityProfessor(Reservation r) {
+    return "PENDING".equals(r.status()) && "PROFESSEUR".equals(loginService.findRole(r.userEmail()));
+  }
+
+  private boolean blocksRequest(String room,LocalDateTime start,LocalDateTime end,String exclude,boolean professor) {
+    return overlaps(room,start,end,exclude).stream().anyMatch(r -> !professor || !pendingStudent(r));
+  }
+
+  public List<Map<String,String>> availability(String room) {
+    var now=LocalDateTime.now();
+    return store.values().stream().filter(r -> active(r) && r.roomId().equalsIgnoreCase(room)
+        && parse(r.end()).isAfter(now)).sorted(java.util.Comparator.comparing(Reservation::start))
+        .limit(40).map(r -> Map.of("start",r.start(),"end",r.end(),"status",r.status())).toList();
+  }
+
+  public boolean canRequest(String email,UserRole role) { return loginService.canRequestBooking(email,role); }
+  public boolean activeAccount(String email,UserRole role) { return loginService.activeRole(email,role); }
+  public String responsibility(String email) { return loginService.bookingResponsibility(email); }
+
   public Optional<Reservation> findById(String id) {
     return Optional.ofNullable(store.get(id));
   }
@@ -391,8 +425,9 @@ public class BookingService {
 
   @org.springframework.transaction.annotation.Transactional
   public synchronized Result edit(String id, String actor, UserRole role, String roomId, String start, String end,String reason) {
+    lockSchedule();
+    if (!loginService.canRequestBooking(actor,role) && !activeManager(actor,role)) return Result.forbidden("Vous n’êtes pas autorisé à modifier une réservation.");
     if (!validReason(reason)) return Result.bad("Indiquez un motif de réservation (1 à 500 caractères).");
-    if (sharedDb != null) sharedDb.execute("select pg_advisory_xact_lock(703)");
     Reservation r = store.get(id);
     if (r == null) return Result.bad("Réservation introuvable.");
     if ((timetable.containsKey(id) || !r.userEmail().equalsIgnoreCase(actor)) && !manager(role))
@@ -407,8 +442,9 @@ public class BookingService {
     Lesson lesson=timetable.get(id);
     if(lesson!=null && (!from.toLocalDate().equals(to.toLocalDate()) || busy(lesson.group(),r.userEmail(),from,to,id)))
       return Result.conflict("Promotion ou enseignant indisponible sur ce créneau.");
-    if (hasOverlap(roomId, from, to, id)) return Result.conflict("Ce créneau est déjà réservé.");
     String status = manager(role) ? r.status() : "PENDING";
+    boolean professor = "PENDING".equals(status) && "PROFESSEUR".equals(loginService.findRole(r.userEmail()));
+    if (blocksRequest(roomId, from, to, id, professor)) return Result.conflict("Ce créneau est déjà réservé.");
     Reservation updated = new Reservation(id, roomId.toUpperCase(Locale.ROOT), r.userEmail(), from.toString(), to.toString(),
         status, r.recurring(), r.createdAt(),reason.trim());
     store.put(id, updated);
@@ -431,7 +467,8 @@ public class BookingService {
 
   @org.springframework.transaction.annotation.Transactional
   public synchronized Result cancel(String id, String userEmail, UserRole role) {
-    if (sharedDb != null) sharedDb.execute("select pg_advisory_xact_lock(703)");
+    lockSchedule();
+    if(!loginService.activeRole(userEmail,role) && !activeManager(userEmail,role)) return Result.forbidden("Compte non autorisé.");
     Reservation r = store.get(id);
     if (r == null) {
       return Result.bad("Reservation introuvable.");
@@ -452,7 +489,8 @@ public class BookingService {
 
   @org.springframework.transaction.annotation.Transactional
   public synchronized Result validate(String id, UserRole role, String actor) {
-    if (sharedDb != null) sharedDb.execute("select pg_advisory_xact_lock(703)");
+    lockSchedule();
+    if(!manager(role) || !loginService.activeRole(actor,role)) return Result.forbidden("Validation non autorisée.");
 
     Reservation r = store.get(id);
     if (r == null) {
@@ -466,18 +504,39 @@ public class BookingService {
     }
     LocalDateTime start = parse(r.start());
     LocalDateTime end = parse(r.end());
-    if (start != null && end != null && hasOverlap(r.roomId(), start, end, id)) {
-      return Result.conflict("Conflit detecte lors de la validation.");
-    }
+    String beneficiaryRole=loginService.findRole(r.userEmail());
+    if(beneficiaryRole==null || !loginService.canRequestBooking(r.userEmail(),UserRole.fromString(beneficiaryRole)))
+      return Result.conflict("Le demandeur n’est plus autorisé. Refusez la demande ou rétablissez son droit.");
+    boolean professor=priorityProfessor(r);
+    var conflicts=overlaps(r.roomId(),start,end,id);
+    if(conflicts.stream().anyMatch(other -> !professor || !pendingStudent(other)))
+      return Result.conflict(conflicts.stream().anyMatch(this::priorityProfessor)
+          ? "Une demande de professeur est prioritaire sur ce créneau. Traitez-la d’abord."
+          : "Conflit détecté lors de la validation.");
     Reservation updated =
         new Reservation(r.id(), r.roomId(), r.userEmail(), r.start(), r.end(), "CONFIRMED", r.recurring(), r.createdAt(),r.reason());
     store.put(id, updated);
+    // Only overlapping, still-pending student requests are displaced; confirmed bookings are never overridden.
+    for(var other:conflicts) {
+      store.put(other.id(),new Reservation(other.id(),other.roomId(),other.userEmail(),other.start(),other.end(),
+          "REJECTED",other.recurring(),other.createdAt(),other.reason()));
+      inbox.notify(other.userEmail(),"Demande refusée — priorité pédagogique",
+          "Salle "+other.roomId()+" · "+other.start().replace('T',' ')+" : une demande prioritaire d’un professeur a été confirmée.");
+      audit.log("BOOKING_PRIORITY_REJECT",actor,other.id()+" -> "+id);
+    }
+    if(!conflicts.isEmpty()) releaseWaits(r.roomId());
     return Result.ok(List.of(updated));
   }
 
   @org.springframework.beans.factory.annotation.Autowired
   private StudentDirectory directory;
 
+  // The school workflow passes PERSONNEL for both administrator and personnel.
+  // Both have identical edit/cancel permissions, but the real account must still be an active manager.
+  private boolean activeManager(String email,UserRole suppliedRole) {
+    return manager(suppliedRole) &&
+        (loginService.activeRole(email,UserRole.ADMIN) || loginService.activeRole(email,UserRole.PERSONNEL));
+  }
   private static boolean manager(UserRole role) { return role==UserRole.ADMIN || role==UserRole.PERSONNEL; }
   private static boolean active(Reservation r) { return !"CANCELLED".equals(r.status()) && !"REJECTED".equals(r.status()); }
   private static boolean validReason(String reason) { return reason!=null && !reason.isBlank() && reason.length()<=500; }
@@ -488,7 +547,7 @@ public class BookingService {
   @org.springframework.transaction.annotation.Transactional
   public synchronized Result reject(String id,UserRole role,String actor) {
     lockSchedule();
-    if(!manager(role)) return Result.forbidden("Refus non autorisé.");
+    if(!manager(role) || !loginService.activeRole(actor,role)) return Result.forbidden("Refus non autorisé.");
     Reservation r=store.get(id);
     if(r==null || !"PENDING".equals(r.status()) || !parse(r.start()).isAfter(LocalDateTime.now()))
       return Result.bad("Seules les demandes futures en attente peuvent être refusées.");
@@ -499,7 +558,7 @@ public class BookingService {
 
   public List<Map<String,Object>> pendingForReview() {
     return store.values().stream().filter(r -> "PENDING".equals(r.status()) &&
-        parse(r.start()).isAfter(LocalDateTime.now())).map(this::toView).toList();
+        parse(r.start()).isAfter(LocalDateTime.now())).sorted(java.util.Comparator.comparing(this::priorityProfessor).reversed().thenComparing(Reservation::start)).map(this::toView).toList();
   }
 
   public enum HistoryFilter {
@@ -684,6 +743,13 @@ public class BookingService {
     m.put("status", r.status());
     m.put("recurring", r.recurring());
     m.put("reason",r.reason());
+    String role=loginService.findRole(r.userEmail());
+    m.put("requesterRole",role==null?"":role);
+    m.put("bookingResponsibility",loginService.bookingResponsibility(r.userEmail()));
+    m.put("priority",priorityProfessor(r));
+    m.put("priorityConflict",pendingStudent(r) && overlaps(r.roomId(),parse(r.start()),parse(r.end()),r.id())
+        .stream().anyMatch(this::priorityProfessor));
+    m.put("requesterAuthorized",role!=null && loginService.canRequestBooking(r.userEmail(),UserRole.fromString(role)));
     return m;
   }
 
