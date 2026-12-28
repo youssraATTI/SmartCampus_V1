@@ -130,4 +130,4 @@ La récupération par courriel nécessite une configuration SMTP. Le mode de lab
 - [Suivi du projet Jira](https://samira44nafi.atlassian.net/browse/SC)
 - [Équipe et historique des contributions](EQUIPE.md)
 
-Projet académique — ENSA Khouribga · Management et Gouvernance des Systèmes d’Information · Module DevOps.
+Projet académique réalisé par Yousra ATTI / Samira Nafi / Aboulaye FANE - ENSA Khouribga · Management et Gouvernance des Systèmes d’Information · Module DevOps.
