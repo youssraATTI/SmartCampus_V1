@@ -103,7 +103,7 @@ Les scripts [provision.sh](ops/provision.sh) et [configure.sh](ops/configure.sh)
 
 ## Tests, sécurité et persistance
 
-- Tests unitaires et d’intégration Maven, rapports publiés dans Jenkins.
+- Tests unitaires et d’intégration Maven, rapports publiés dans Jenkins. La recette automatisée du 28 décembre 2026 a validé **58 tests Maven** (31 tests Surefire et 27 tests Failsafe), sans échec ni erreur.
 - Workflow [GitHub Actions](.github/workflows/smartcampus.yml) : compilation, vérification JavaScript et recette automatisée de la pile Docker/PostgreSQL via `ops/smoke.sh`.
 - Authentification JWT, mots de passe hachés, contrôles d’accès par rôle, blocage de comptes, récupération à usage unique, journal de sécurité et d’audit.
 - Contrôle des conflits de réservation et vérification de la persistance après redémarrage.
@@ -126,6 +126,7 @@ La récupération par courriel nécessite une configuration SMTP. Le mode de lab
 
 ## Documentation
 
+- [Rapport final SmartCampus (PDF)](docs/Rapport_final_SmartCampus.pdf) : conception, fonctionnalités, architecture, déploiements DevOps et résultats de validation.
 - [Logique métier](docs/METIER-PLATEFORME.md)
 - [Guide de prise en main et de recette](docs/GUIDE-DEMO-ENSA.md)
 - [Contrat API](docs/API-CONTRACT.md)
