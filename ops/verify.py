@@ -2,6 +2,9 @@
 import datetime as dt
 import json
 import os
+import re
+import secrets
+from pathlib import Path
 import subprocess
 import urllib.error
 import urllib.request
@@ -26,14 +29,21 @@ def api(path, data=None, token=None, expected=200, method=None):
 
 with urllib.request.urlopen(base+"/index.html", timeout=10) as page:
     assert b"SmartCampus" in page.read()
-account = {"email":"samira.bennani@ensa.ma", "password":"Samira2026!"}
+# Read the existing disposable demo fixture rather than duplicating its passwords.
+catalog = (Path(__file__).resolve().parents[1]/"src/main/java/com/smartcampus/config/DemoCatalog.java").read_text()
+fixture = dict(re.findall(r'login\.registerUser\("([^"]+)",\s*"([^"]+)",',catalog))
+def demo_account(email):
+    return dict(email=email,password=fixture[email])
+def random_password():
+    return secrets.token_urlsafe(24)
+account = demo_account("samira.bennani@ensa.ma")
 token = api("/api/auth/login", account)["token"]
 start = dt.datetime.now().replace(hour=10, minute=0, second=0, microsecond=0) + dt.timedelta(days=7)
 booking = dict(roomId="AMPHI-A", start=start.isoformat(),
                end=(start+dt.timedelta(hours=1)).isoformat(), recurring=False,reason="Travail de groupe")
 created = api("/api/bookings", booking, token, 201)["bookings"][0]
 api("/api/bookings", booking, token, 409)
-admin = api("/api/auth/login", {"email":"admin@ensa.ma","password":"admin12345"})["token"]
+admin = api("/api/auth/login", demo_account("admin@ensa.ma"))["token"]
 api("/api/bookings/" + created["id"] + "/validate", {}, admin)
 def notifications(jwt):
     return api("/api/profile/notifications", token=jwt)["items"]
@@ -58,7 +68,7 @@ assert api("/api/profile",token=token)["notificationsEnabled"] is True
 assert confirmation in notifications(token)
 assert any(r["id"] == created["id"] and r["status"] == "CONFIRMED" for r in rows)
 assert event in audit(admin)
-reset = {"token":code,"newPassword":"TemporaryDemo2026!"}
+reset = {"token":code,"newPassword":random_password()}
 api("/api/auth/reset-password", reset)
 api("/api/auth/reset-password", reset, expected=400)
 api("/api/auth/login", dict(account, password=reset["newPassword"]))
@@ -66,24 +76,25 @@ print("Audit and single-use reset after restart OK")
 print("UI, login, booking, conflict, confirmation and notification after restart OK")
 
 assert any(n["subject"] == "Mot de passe réinitialisé" for n in notifications(token))
-prof = api("/api/auth/login", {"email":"dr.elamine.hajji@ensa.ma","password":"Prof2026!"})["token"]
+prof = api("/api/auth/login", demo_account("dr.elamine.hajji@ensa.ma"))["token"]
 who = dict(first="Nora", last="Exemple", track="MGSI", year=3)
-api("/api/auth/register",dict(email="libre@ensa.ma",password="Test1234!"),expected=403)
+api("/api/auth/register",dict(email="libre@ensa.ma",password=random_password()),expected=403)
 ref = api("/api/school/requests", dict(student=who,contact="demo@example.org",problem="Accès"),expected=201)["reference"]
 api("/api/school/requests",token=token,expected=403)
 decision = dict(email="nora.exemple@ensa.ma",verified=True)
 api("/api/school/requests/"+ref,dict(decision,verified=False),admin,400)
 issued = api("/api/school/requests/"+ref,decision,admin)
 api("/api/school/requests/"+ref,decision,admin,409)
-api("/api/auth/reset-password",dict(token=issued["code"],newPassword="DemoPass2026!"))
-newjwt=api("/api/auth/login",dict(email=decision["email"],password="DemoPass2026!"))["token"]
+enrolled_password=random_password()
+api("/api/auth/reset-password",dict(token=issued["code"],newPassword=enrolled_password))
+newjwt=api("/api/auth/login",dict(email=decision["email"],password=enrolled_password))["token"]
 session_start=start.replace(hour=19)
 session=dict(booking,room="A-204",group="MGSI3",module="DevOps",type="TP",semester="5",
              start=session_start.isoformat(),end=(session_start+dt.timedelta(hours=1)).isoformat())
 proposal=api("/api/school/sessions",session,prof)["id"]
 assert not any(dt.datetime.fromisoformat(s["start"])==session_start and s["module"]=="DevOps" for s in api("/api/school/me",token=newjwt)["sessions"])
 api("/api/school/proposals/"+proposal,{"approve":True},prof,403)
-personnel=api("/api/auth/login",{"email":"youssra.atti@ensa.ma","password":"Youssra2026!"})["token"]
+personnel=api("/api/auth/login",demo_account("youssra.atti@ensa.ma"))["token"]
 api("/api/school/proposals/"+proposal,{"approve":True},personnel)
 lesson=next(s for s in api("/api/school/me",token=newjwt)["sessions"] if dt.datetime.fromisoformat(s["start"])==session_start and s["module"]=="DevOps")
 conflict=api("/api/school/sessions",dict(session,room="B-LAB1"),prof)["id"]
@@ -132,6 +143,14 @@ assert any(not n["read"] for n in notifications(admin))
 wait="/api/bookings/waitlist"
 api(wait,booking,admin,403)
 api(wait,booking,token,422)
+authz="/api/admin/users/booking-authorization"
+grant=dict(email=decision["email"],bookingResponsibility="CLUB_LEADER")
+assert not api("/api/bookings/eligibility",token=newjwt)["canRequest"]
+api("/api/bookings",booking,newjwt,403)
+api(wait,booking,newjwt,403)
+api(authz,grant,newjwt,403,"PUT")
+api(authz,grant,admin,200,"PUT")
+assert api("/api/bookings/eligibility",token=newjwt)["canRequest"]
 api(wait,dict(booking,roomId="inconnue"),newjwt,400)
 api(wait,dict(booking,start="2020-01-01T12:00"),newjwt,400)
 api(wait,booking,newjwt,201)
@@ -143,7 +162,7 @@ api(wait+"/"+entries[0]["id"],token=token,expected=404,method="DELETE")
 api(wait+"/"+entries[0]["id"],token=newjwt,method="DELETE")
 api(wait,booking,newjwt,201)
 users_url="/api/admin/users"
-sample=dict(email="test.crud@ensa.ma",password="TestCampus2026!",role="PERSONNEL",first="Amal",last="Test")
+sample=dict(email="test.crud@ensa.ma",password=random_password(),role="PERSONNEL",first="Amal",last="Test")
 api(users_url,sample,admin,201)
 api(users_url,sample,admin,409)
 edit=dict(email=sample["email"],first="Salma",last="Test",role="PROFESSEUR")
@@ -154,6 +173,7 @@ api(users_url+"?email=admin@ensa.ma",token=admin,expected=403,method="DELETE")
 api(users_url+"?email="+account["email"],token=admin,expected=409,method="DELETE")
 subprocess.run(["docker","compose","restart","api"], check=True)
 subprocess.run(["docker","compose","up","-d","--wait","--wait-timeout","210"], check=True)
+assert api("/api/bookings/eligibility",token=newjwt)["bookingResponsibility"]=="CLUB_LEADER"
 assert len(api(wait,token=newjwt)["waitlist"])==1
 api(path,token=admin,method="DELETE")
 assert not api(wait,token=newjwt)["waitlist"]
@@ -165,7 +185,7 @@ rooms=api("/api/rooms?minCapacity=100&equipment=videoprojecteur",token=token)["r
 assert rooms and all(x["capacity"]>=100 and any("videoprojecteur" in e.lower() for e in x["equipment"]) for x in rooms)
 api("/api/admin/users/role",dict(email=decision["email"],role="PERSONNEL"),admin,method="PUT")
 api(wait,token=newjwt,expected=401)
-changed=api("/api/auth/login",dict(email=decision["email"],password="DemoPass2026!"))["token"]
+changed=api("/api/auth/login",dict(email=decision["email"],password=enrolled_password))["token"]
 assert any(n["subject"]=="Changement de rôle" for n in notifications(changed))
 assert api("/api/admin/rooms/catalog-export",token=changed)["rooms"]
 assert {"ROOM_EXPORT","ROLE_CHANGE","WAIT_JOIN","WAIT_NOTIFY","WAIT_LEAVE"} <= {e["type"] for e in audit(admin)}
@@ -210,9 +230,22 @@ api("/api/bookings/"+refused["id"]+"/reject",{},admin)
 assert any(r["id"]==refused["id"] and r["status"]=="REJECTED" for r in api("/api/bookings?period=cancelled",token=prof)["bookings"])
 print("Booking reasons, review rights and equipment catalog OK")
 
+# Priority does not overwrite a confirmed reservation; only concurrent pending student requests.
+priority_slot=dict(booking,start=start.replace(hour=23).isoformat(),end=start.replace(hour=23,minute=45).isoformat())
+student_request=api("/api/bookings",priority_slot,token,201)["bookings"][0]
+prof_request=api("/api/bookings",priority_slot,prof,201)["bookings"][0]
+review={r["id"]:r for r in api("/api/bookings/review",token=personnel)["bookings"]}
+assert review[prof_request["id"]]["priority"] and review[student_request["id"]]["priorityConflict"]
+api("/api/bookings/"+student_request["id"]+"/validate",{},admin,409)
+api("/api/bookings/"+prof_request["id"]+"/validate",{},personnel)
+assert any(r["id"]==student_request["id"] and r["status"]=="REJECTED" for r in api("/api/bookings?period=cancelled",token=token)["bookings"])
+assert any("priorité pédagogique" in n["subject"] for n in notifications(token))
+api("/api/bookings",booking,prof,409)
+print("Professor priority, administrator review and student notification OK")
+
 # Direct enrolment: a provisional password never returned or exposed, correct promotion rendered.
 direct=dict(student=dict(first="Imane",last="Exemple",track="MGSI",year=3),
-            email="imane.planning@ensa.ma",verified=True,temporaryPassword="StartDemo2026!")
+            email="imane.planning@ensa.ma",verified=True,temporaryPassword=random_password())
 api("/api/school/requests/direct",direct,personnel,403)
 api("/api/school/requests/direct",dict(direct,temporaryPassword="short"),admin,400)
 result=api("/api/school/requests/direct",direct,admin)
@@ -223,8 +256,9 @@ assert planning["group"]=="MGSI3" and planning["sessions"]
 api("/api/school/requests/direct",dict(direct,existing=True),admin,400)
 linked=api("/api/school/requests/direct",dict(direct,existing=True,temporaryPassword=""),admin)
 assert linked["temporaryPasswordSet"] is False and linked["code"]==""
-api("/api/profile/password",dict(currentPassword=direct["temporaryPassword"],newPassword="ChangedDemo2026!"),student_jwt,method="PUT")
-api("/api/auth/login",dict(email=direct["email"],password="ChangedDemo2026!"))
+changed_password=random_password()
+api("/api/profile/password",dict(currentPassword=direct["temporaryPassword"],newPassword=changed_password),student_jwt,method="PUT")
+api("/api/auth/login",dict(email=direct["email"],password=changed_password))
 assert direct["temporaryPassword"] not in json.dumps(audit(admin))
 
 # Occupancy decomposition: same live database and access constraints for both charts.

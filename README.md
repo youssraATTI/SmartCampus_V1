@@ -8,14 +8,16 @@ Le projet associe les fonctionnalités métier à une chaîne DevOps automatisé
 
 | Espace | Principales fonctionnalités |
 | --- | --- |
-| **Étudiant** | Consultation de l’emploi du temps de sa promotion, recherche de salles, demandes de réservation motivées, modification et annulation, liste d’attente, notifications. |
-| **Professeur** | Consultation du planning d’enseignement, propositions d’ajout, de déplacement ou d’annulation de séances, réservations ponctuelles ou récurrentes, notifications. |
+| **Étudiant** | Consultation de l’emploi du temps de sa promotion, recherche de salles, demandes motivées et liste d’attente réservées aux responsables autorisés, historique et notifications. |
+| **Professeur** | Consultation du planning d’enseignement, propositions d’ajout, de déplacement ou d’annulation de séances, réservations prioritaires ponctuelles ou récurrentes, notifications. |
 | **Personnel** | Gestion des salles et des équipements, organisation des séances, validation ou refus des demandes de réservation et des propositions de cours, statistiques d’occupation et annonces. |
-| **Administrateur** | Gestion des utilisateurs et des rôles, inscription et rattachement des étudiants à leur promotion, activation et récupération de comptes, gestion des ressources, audit, statistiques et exports. |
+| **Administrateur** | Gestion des utilisateurs, des rôles et des autorisations de réservation, inscription et rattachement des étudiants à leur promotion, activation et récupération de comptes, gestion des ressources, audit, statistiques et exports. |
 
 ### Règles métier
 
-- Les demandes de réservation des étudiants et des professeurs nécessitent un motif et une décision du personnel ou de l’administration. Le système contrôle les conflits de créneaux.
+- Les demandes de réservation nécessitent un motif et une décision du personnel ou de l’administration. Seuls les étudiants explicitement habilités par l’administrateur (délégué, responsable de club ou d’événement) peuvent demander/modifier un créneau ou rejoindre la liste d’attente. Le retrait du droit bloque les nouvelles demandes et la validation des demandes en attente ; les créneaux confirmés restent valides et l’historique reste accessible.
+- Une demande de professeur peut concurrencer une demande étudiante encore en attente, mais jamais un créneau confirmé. Le gestionnaire traite d’abord le professeur ; en cas de confirmation, les demandes étudiantes concurrentes sont refusées et leurs auteurs notifiés. Si le professeur est refusé ou annule, les demandes étudiantes restent traitables.
+- Pour tester sur une base existante : Administration → Utilisateurs → Modifier la fiche étudiante → Autorisation de réservation. Sur une nouvelle base de laboratoire, le compte étudiant Samira Bennani est initialisé comme délégué. Les nouveaux étudiants sont non autorisés par défaut.
 - Les changements de planning proposés par les enseignants sont soumis à validation avant d’être répercutés dans l’emploi du temps des étudiants.
 - Les comptes étudiants sont attribués par la scolarité après vérification ; l’inscription directe permet également de définir un mot de passe provisoire.
 - Les équipements non fonctionnels sont exclus des équipements disponibles du catalogue.

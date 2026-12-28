@@ -52,23 +52,42 @@ public class BookingController {
       @RequestBody CreateBooking body) {
     var c=jwtAuth.parseBearer(auth);
     if(c==null) return unauthorized();
-    if(c.role()!=com.smartcampus.auth.UserRole.ETUDIANT) return forbidden();
+    if(c.role()!=com.smartcampus.auth.UserRole.ETUDIANT || !bookingService.activeAccount(c.email(),c.role())) return forbidden();
     int status=bookingService.joinWaitlist(body.roomId(),body.start(),body.end(),c.email());
     String message=switch(status) {
       case 201 -> "Inscription enregistrée. Vous serez prévenu si le créneau se libère.";
       case 200 -> "Vous êtes déjà inscrit pour ce créneau.";
       case 409 -> "Le créneau est libre. Envoyez une demande de réservation.";
+      case 403 -> "Seuls les étudiants responsables autorisés peuvent rejoindre la liste d’attente.";
       case 422 -> "Vous avez déjà une réservation sur ce créneau.";
       default -> "Vérifiez la salle et les horaires.";
     };
     return ResponseEntity.status(status).body(Map.of("message",message));
   }
 
+  @GetMapping("/eligibility")
+  public ResponseEntity<?> eligibility(@RequestHeader(value="Authorization",required=false) String auth) {
+    var c=jwtAuth.parseBearer(auth);
+    if(c==null) return unauthorized();
+    if(!bookingService.activeAccount(c.email(),c.role())) return forbidden();
+    return ResponseEntity.ok(Map.of("canRequest",bookingService.canRequest(c.email(),c.role()),
+        "bookingResponsibility",bookingService.responsibility(c.email())));
+  }
+
+  @GetMapping("/availability")
+  public ResponseEntity<?> availability(@RequestHeader(value="Authorization",required=false) String auth,
+      @RequestParam String roomId) {
+    var c=jwtAuth.parseBearer(auth);
+    if(c==null) return unauthorized();
+    if(!bookingService.activeAccount(c.email(),c.role())) return forbidden();
+    return ResponseEntity.ok(Map.of("slots",bookingService.availability(roomId)));
+  }
+
   @GetMapping("/waitlist")
   public ResponseEntity<?> getWaitlist(@RequestHeader(value="Authorization",required=false) String auth) {
     var c=jwtAuth.parseBearer(auth);
     if(c==null) return unauthorized();
-    if(c.role()!=com.smartcampus.auth.UserRole.ETUDIANT) return forbidden();
+    if(c.role()!=com.smartcampus.auth.UserRole.ETUDIANT || !bookingService.activeAccount(c.email(),c.role())) return forbidden();
     return ResponseEntity.ok(Map.of("waitlist",bookingService.getWaitlist(c.email())));
   }
 
@@ -77,7 +96,7 @@ public class BookingController {
       @PathVariable("id") String id) {
     var c=jwtAuth.parseBearer(auth);
     if(c==null) return unauthorized();
-    if(c.role()!=com.smartcampus.auth.UserRole.ETUDIANT) return forbidden();
+    if(c.role()!=com.smartcampus.auth.UserRole.ETUDIANT || !bookingService.activeAccount(c.email(),c.role())) return forbidden();
     if(!bookingService.leaveWaitlist(id,c.email())) return ResponseEntity.status(404).body(Map.of("message","Inscription introuvable."));
     return ResponseEntity.ok(Map.of("message","Inscription retirée."));
   }
@@ -90,7 +109,7 @@ public class BookingController {
     if (claims == null) {
       return unauthorized();
     }
-    if (!roleAccess.canAccess(claims.role(), "booking")) {
+    if (!roleAccess.canAccess(claims.role(), "booking") || !bookingService.activeAccount(claims.email(),claims.role())) {
       return forbidden();
     }
     HistoryFilter filter = parseHistoryPeriod(period);
@@ -134,7 +153,7 @@ public class BookingController {
     if (c == null) return unauthorized();
     if (!roleAccess.canAccess(c.role(), "booking")) return forbidden();
     var result = bookingService.edit(id, c.email(), c.role(), body.roomId(), body.start(), body.end(),body.reason());
-    if (result.forbidden()) return forbidden();
+    if (result.forbidden()) return ResponseEntity.status(403).body(Map.of("message",result.message()));
     if (!result.success()) return ResponseEntity.status(result.conflict() ? 409 : 400).body(Map.of("message",result.message()));
     var booking = result.data().get(0);
     events.publishEvent(new SchoolController.SessionChange(id,"Séance modifiée"));
@@ -151,7 +170,7 @@ public class BookingController {
     if (claims == null) {
       return unauthorized();
     }
-    if (!roleAccess.canAccess(claims.role(), "booking")) {
+    if (!roleAccess.canAccess(claims.role(), "booking") || !bookingService.activeAccount(claims.email(),claims.role())) {
       return forbidden();
     }
     BookingService.Result result =
@@ -163,6 +182,7 @@ public class BookingController {
             body.end(),
             body.recurring(),
             body.assigneeEmail(),body.reason());
+    if (result.forbidden()) return ResponseEntity.status(403).body(Map.of("message",result.message()));
     if (result.conflict()) {
       audit.log("BOOKING_CONFLICT", claims.email(), body.roomId());
       return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", result.message()));
@@ -213,7 +233,7 @@ public class BookingController {
   public ResponseEntity<?> review(@RequestHeader(value="Authorization",required=false) String auth) {
     var c=jwtAuth.parseBearer(auth);
     if(c==null) return unauthorized();
-    if(!roleAccess.canAccess(c.role(),"rooms-manage")) return forbidden();
+    if(!roleAccess.canAccess(c.role(),"rooms-manage") || !bookingService.activeAccount(c.email(),c.role())) return forbidden();
     return ResponseEntity.ok(Map.of("bookings",bookingService.pendingForReview()));
   }
 

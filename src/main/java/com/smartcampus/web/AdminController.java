@@ -117,6 +117,7 @@ public class AdminController {
   private Map<String,String> details(Map<String,String> user) {
     var row=new java.util.HashMap<>(user);
     String email=user.get("email");
+    row.put("bookingResponsibility", loginService.bookingResponsibility(email));
     var s=directory.students.get(email);
     var n=directory.names.get(email);
     if(s!=null) {
@@ -164,6 +165,7 @@ public class AdminController {
   public ResponseEntity<?> editUser(@RequestHeader(value="Authorization",required=false) String auth,
       @RequestBody Map<String,String> body) {
     loginService.lockDirectory();
+    bookingService.lockAuthorizationChanges();
     var c=requireAdmin(auth);
     if(c==null) return forbidden();
     String email=field(body,"email").toLowerCase(java.util.Locale.ROOT);
@@ -174,6 +176,10 @@ public class AdminController {
     if(!java.util.Set.of("ADMIN","PERSONNEL","PROFESSEUR","ETUDIANT").contains(role))
       return problem(400,"Rôle invalide.");
     String track=field(body,"track"), year=field(body,"year");
+    String responsibility=field(body,"bookingResponsibility");
+    if(body.containsKey("bookingResponsibility") && !responsibility.isEmpty() &&
+        (!role.equals("ETUDIANT") || !LoginService.BOOKING_RESPONSIBILITIES.contains(responsibility)))
+      return problem(400,"Responsabilité de réservation invalide.");
     if(role.equals("ETUDIANT") && (!java.util.Set.of("MGSI","GI","IID").contains(track)||!year.matches("[123]")))
       return problem(400,"Sélectionnez une filière et une année valides.");
     if(!old.equals(role)) {
@@ -187,8 +193,38 @@ public class AdminController {
     if(role.equals("ETUDIANT"))
       directory.students.put(email,new StudentDirectory.Student(first,last,track,Integer.parseInt(year)));
     else directory.students.remove(email);
+    if(role.equals("ETUDIANT") && body.containsKey("bookingResponsibility"))
+      updateBookingResponsibility(c.email(),email,responsibility);
     audit.log("USER_UPDATE",c.email(),email);
     return ResponseEntity.ok(Map.of("message","Fiche enregistrée."));
+  }
+
+  /** An administrator can grant/revoke a student's reservation responsibility independently of their profile. */
+  @Transactional
+  @PutMapping("/users/booking-authorization")
+  public ResponseEntity<?> bookingAuthorization(@RequestHeader(value="Authorization",required=false) String auth,
+      @RequestBody Map<String,String> body) {
+    loginService.lockDirectory();
+    bookingService.lockAuthorizationChanges();
+    var c=requireAdmin(auth);
+    if(c==null) return forbidden();
+    String email=field(body,"email").toLowerCase(java.util.Locale.ROOT);
+    String responsibility=field(body,"bookingResponsibility");
+    if(!"ETUDIANT".equals(loginService.findRole(email))) return problem(400,"Compte étudiant requis.");
+    if(!body.containsKey("bookingResponsibility") ||
+        (!responsibility.isEmpty() && !LoginService.BOOKING_RESPONSIBILITIES.contains(responsibility)))
+      return problem(400,"Responsabilité invalide.");
+    updateBookingResponsibility(c.email(),email,responsibility);
+    return ResponseEntity.ok(Map.of("message","Autorisation de réservation enregistrée."));
+  }
+
+  private void updateBookingResponsibility(String actor,String email,String responsibility) {
+    if(responsibility.equals(loginService.bookingResponsibility(email))) return;
+    loginService.setBookingResponsibility(email,responsibility);
+    audit.log("BOOKING_AUTHORIZATION",actor,email+" -> "+(responsibility.isEmpty()?"REVOKED":responsibility));
+    delivery.event(email,"Droit de réservation",
+        responsibility.isEmpty()?"Votre droit de demander une réservation a été retiré. Vos créneaux confirmés restent valides."
+        :"La scolarité vous a autorisé à demander des réservations en tant que responsable étudiant.");
   }
 
   @GetMapping("/users")
@@ -291,6 +327,7 @@ public class AdminController {
     if (email != null && claims.email().equalsIgnoreCase(email.trim()))
       return ResponseEntity.badRequest().body(Map.of("message", "Vous ne pouvez pas modifier votre propre rôle."));
     loginService.lockDirectory();
+    bookingService.lockAuthorizationChanges();
     LoginService.OperationResult result = loginService.assignRole(email, body.get("role"));
     if (!result.success()) {
       return ResponseEntity.badRequest().body(Map.of("message", result.message()));

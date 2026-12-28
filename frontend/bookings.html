@@ -10,7 +10,7 @@
 <body class="app-body">
   <div id="root"></div>
   <script src="assets/js/api-config.js?v=12"></script>
-  <script src="assets/js/app-shared.js?v=60"></script>
+  <script src="assets/js/app-shared.js?v=61"></script>
   <script src="assets/js/app-metier.js?v=60"></script>
   <script src="assets/js/api.js?v=60"></script>
   <script>
@@ -21,18 +21,24 @@
       const focusPending = new URLSearchParams(location.search).get("focus") === "pending";
       const canApprove = ["ADMIN","PERSONNEL"].includes(role);
       const submitLabel = p.submitLabel;
+      const eligibility = await apiGet("/api/bookings/eligibility");
+      const canRequest = eligibility.ok && eligibility.data.canRequest === true;
+      const responsibility = eligibility.ok ? eligibility.data.bookingResponsibility : "";
 
       main.innerHTML =
         `<div class="grid-2">
         <div class="card"><h3 class="section-title">${escapeHtml(p.formTitle)}</h3>
           <div id="alert" hidden></div>
           <div id="offerWait"></div>
-          <form id="bookForm">
+          ${role==="ETUDIANT" ? `<p class="muted"><strong>${escapeHtml(bookingResponsibilityLabel(responsibility))}</strong> · ${canRequest?"Vous pouvez soumettre des demandes au personnel.":"Seuls les responsables étudiants autorisés peuvent réserver. Contactez la scolarité pour obtenir cette autorisation."}</p>` : role==="PROFESSEUR" ? '<p class="muted">Vos demandes sont prioritaires sur les demandes étudiantes en attente. Les réservations déjà confirmées restent protégées.</p>' : '<p class="muted">En cas de demandes concurrentes, traitez d’abord celle du professeur. Sa confirmation refusera les demandes étudiantes concurrentes.</p>'}
+          ${!eligibility.ok ? '<p class="muted">Impossible de vérifier vos droits. Actualisez la page.</p>' : ''}
+          <form id="bookForm" ${canRequest?"":"hidden"}>
             ${p.assignee ? `
             <label for="assigneeEmail">Utilisateur concern&eacute; ${p.assignRequired ? "(obligatoire)" : "(optionnel)"}</label>
             <select id="assigneeEmail" ${p.assignRequired ? "required" : ""}></select>` : ""}
             <label for="roomId">Salle</label>
             <select id="roomId" required><option value="">Chargement...</option></select>
+            <p id="roomEquipment" class="muted"></p>
             <label>D&eacute;but</label><input id="start" type="datetime-local" required />
             <label>Fin</label><input id="end" type="datetime-local" required />
             <label for="reason">Motif de réservation</label><textarea id="reason" required maxlength="500" rows="3" placeholder="Ex. travail de groupe, présentation, réunion…"></textarea>
@@ -96,6 +102,12 @@
                 `<option value="${escapeHtml(room.id)}"${prefill === room.id ? " selected" : ""}>${escapeHtml(room.id)} — ${escapeHtml(room.name)}</option>`
             )
             .join("");
+        const showEquipment=()=>{
+          const room=rooms.find(r=>r.id===sel.value);
+          document.getElementById("roomEquipment").textContent=room?"Équipements : "+(room.equipment||[]).join(", "):"";
+        };
+        sel.addEventListener("change",showEquipment);
+        showEquipment();
       }
 
       function openEditModal(booking) {
@@ -155,30 +167,37 @@
         }
         let rows = r.data.bookings || [];
         if (st && st.value) rows = rows.filter((b) => b.status === st.value);
+        if (canApprove) rows.sort((a,b)=>Number(b.priority)-Number(a.priority));
         Object.keys(bookingsById).forEach((k) => delete bookingsById[k]);
         rows.forEach((b) => {
           bookingsById[b.id] = b;
         });
         if (!rows.length) {
-          list.innerHTML = emptyState("Aucune reservation", "Changez le filtre ou creez un creneau.");
+          list.innerHTML = emptyState("Aucune reservation", canRequest?"Changez le filtre ou créez un créneau.":"Changez le filtre pour consulter votre historique.");
           return;
         }
         list.innerHTML = rows
           .map((b) => {
             const showApprove = new Date(b.start)>new Date() &&
               canApprove && b.status === "PENDING";
-            const canEdit = ["PENDING","CONFIRMED"].includes(b.status) && new Date(b.start) > new Date() && (["ADMIN","PERSONNEL"].includes(role) || b.userEmail?.toLowerCase() === getEmail().toLowerCase());
+            const canCancel = ["PENDING","CONFIRMED"].includes(b.status) && new Date(b.start) > new Date() && (canApprove || b.userEmail?.toLowerCase() === getEmail().toLowerCase());
+            const canEdit = canCancel && canRequest;
+            const canConfirm = showApprove && !b.priorityConflict && b.requesterAuthorized;
             return `<div class="room-card" style="margin-bottom:10px">
             <strong>${escapeHtml(b.roomId)}</strong>
             <span class="tag ${bookingStatusClass(b.status)}">${bookingStatusLabel(b.status)}</span>
             ${b.recurring ? '<span class="tag tag-wait">Recurrent</span>' : ""}
+            ${b.priority ? '<span class="tag tag-ok">Priorité professeur</span>' : ""}
+            ${b.priorityConflict ? '<span class="tag tag-wait">Demande professeur prioritaire</span>' : ""}
+            ${canApprove && b.requesterRole==="ETUDIANT" ? `<p class="muted">Responsabilité : ${escapeHtml(bookingResponsibilityLabel(b.bookingResponsibility))}</p>`:""}
+            ${canApprove && b.status==="PENDING" && !b.requesterAuthorized ? '<p class="muted">Demandeur non autorisé : rétablir son droit ou refuser.</p>':""}
             <p class="muted">${formatDateTime(b.start)} → ${formatDateTime(b.end)}</p>
             ${b.userEmail ? `<p class="muted">${escapeHtml(b.userEmail)}</p>` : ""}
             <p class="booking-reason"><strong>Motif :</strong> ${escapeHtml(b.reason || "Non renseigné")}</p>
             <div class="btn-group" style="margin-top:8px">
-              ${canEdit ? `<button class="btn btn-outline btn-sm" data-cancel="${escapeHtml(b.id)}">Annuler</button>` : ""}
+              ${canCancel ? `<button class="btn btn-outline btn-sm" data-cancel="${escapeHtml(b.id)}">Annuler</button>` : ""}
               ${canEdit ? `<button class="btn btn-outline btn-sm" data-edit="${escapeHtml(b.id)}">Modifier</button>` : ""}
-              ${showApprove ? `<button class="btn btn-primary btn-sm" data-val="${escapeHtml(b.id)}">Confirmer</button> <button class="btn btn-outline btn-sm" data-reject="${escapeHtml(b.id)}">Refuser</button>` : ""}
+              ${showApprove ? `<button class="btn btn-primary btn-sm" data-val="${escapeHtml(b.id)}" ${canConfirm?"":"disabled"}>Confirmer</button> <button class="btn btn-outline btn-sm" data-reject="${escapeHtml(b.id)}">Refuser</button>` : ""}
             </div></div>`;
           })
           .join("");
@@ -193,6 +212,7 @@
         );
         list.querySelectorAll("[data-val]").forEach((btn) =>
           btn.addEventListener("click", async () => {
+            if(bookingsById[btn.dataset.val]?.priority && !confirm("Confirmer cette demande prioritaire ? Les demandes étudiantes concurrentes encore en attente seront refusées.")) return;
             const res = await apiPost("/api/bookings/" + btn.dataset.val + "/validate", {}, true);
             if (!res.ok) alert(apiMessage(res));
             loadList();
@@ -233,6 +253,7 @@
       document.getElementById("bookForm").oninput=()=>offer.replaceChildren();
       document.getElementById("bookForm").addEventListener("submit", async (e) => {
         e.preventDefault();
+        if(!canRequest) return;
         const alertEl = document.getElementById("alert");
         const roomId = document.getElementById("roomId").value.trim();
         if (!roomId) {
@@ -259,7 +280,7 @@
         }
         const r = await apiPost("/api/bookings", body, true);
         offer.replaceChildren();
-        if(role==="ETUDIANT" && r.status===409){
+        if(role==="ETUDIANT" && canRequest && r.status===409){
           const btn=document.createElement("button");
           btn.className="btn btn-outline";
           btn.type="button";
@@ -290,7 +311,7 @@
       document.getElementById("periodFilter").addEventListener("change", loadList);
       const sf = document.getElementById("statusFilter");
       if (sf) sf.addEventListener("change", loadList);
-      loadRooms();
+      if(canRequest) loadRooms();
       loadList();
     });
   </script>

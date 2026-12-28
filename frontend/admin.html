@@ -10,7 +10,7 @@
 <body class="app-body">
   <div id="root"></div>
   <script src="assets/js/api-config.js?v=12"></script>
-  <script src="assets/js/app-shared.js?v=60"></script>
+  <script src="assets/js/app-shared.js?v=61"></script>
   <script src="assets/js/app-metier.js?v=60"></script>
   <script src="assets/js/api.js?v=60"></script>
   <script>
@@ -51,6 +51,9 @@
             <div id="promotion">
               <label for="track">Filière</label><select id="track"><option value="">Choisir</option><option>MGSI</option><option>GI</option><option>IID</option></select>
               <label for="year">Année</label><select id="year"><option value="">Choisir</option><option>1</option><option>2</option><option>3</option></select>
+              <label for="bookingResponsibility">Autorisation de réservation</label>
+              <select id="bookingResponsibility"><option value="">Non autorisé</option><option value="DELEGATE">Délégué de classe</option><option value="CLUB_LEADER">Responsable de club</option><option value="EVENT_LEADER">Responsable d’événement</option></select>
+              <p class="muted">Attribuer après vérification de la responsabilité. Le retrait empêche les nouvelles demandes et modifications ; les réservations confirmées restent valides.</p>
             </div>
             <p id="editError" role="alert" style="color:#ae2828"></p>
             <button class="btn btn-primary" type="submit">Enregistrer</button>
@@ -180,7 +183,7 @@
             const email=escapeHtml(x.email), locked=String(x.locked)==="true";
             const name=[x.first,x.last].filter(Boolean).join(" ");
             return `<tr><td>${name?"<strong>"+escapeHtml(name)+"</strong><br>":""}${email}</td>
-              <td>${escapeHtml(x.role)}</td><td>${locked?"Bloqué":"Actif"}</td>
+              <td>${escapeHtml(x.role)}${x.role==="ETUDIANT"?`<br><span class="tag ${x.bookingResponsibility?"tag-ok":"tag-wait"}">${escapeHtml(bookingResponsibilityLabel(x.bookingResponsibility))}</span>`:""}</td><td>${locked?"Bloqué":"Actif"}</td>
               <td><div style="display:flex;flex-wrap:wrap;gap:6px">
               <button class="btn btn-outline btn-sm" data-edit="${email}">Modifier</button>
               ${self(x.email)?"":`<button class="btn btn-outline btn-sm" ${locked?"data-u":"data-l"}="${email}">${locked?"Débloquer":"Bloquer"}</button>
@@ -203,6 +206,7 @@
           const x=rows.find(r=>r.email===b.dataset.edit);
           el("editEmail").textContent=x.email;
           for(const key of ["first","last","track","year"]) el(key).value=x[key]||"";
+          el("bookingResponsibility").value=x.bookingResponsibility||"";
           el("editRole").value=x.role;
           el("editRole").disabled=self(x.email);
           el("editRole").onchange();
@@ -225,6 +229,7 @@
         const student=el("editRole").value==="ETUDIANT";
         el("promotion").hidden=!student;
         el("track").required=el("year").required=student;
+        if(!student) el("bookingResponsibility").value="";
       };
       el("closeEditor").onclick=()=>el("editor").close();
       el("modifyUser").onsubmit=async event=>{
@@ -234,7 +239,7 @@
         try {
           const r=await apiPut("/api/admin/users",{email:el("editEmail").textContent,
             first:el("first").value,last:el("last").value,role:el("editRole").value,
-            track:el("track").value,year:el("year").value});
+            track:el("track").value,year:el("year").value,bookingResponsibility:el("bookingResponsibility").value});
           if(!r.ok){el("editError").textContent=apiMessage(r);return;}
           el("editor").close();
           showAlert(el("userResult"),apiMessage(r),"success");

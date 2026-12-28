@@ -10,7 +10,7 @@
 <body class="app-body">
   <div id="root"></div>
   <script src="assets/js/api-config.js?v=12"></script>
-  <script src="assets/js/app-shared.js?v=60"></script>
+  <script src="assets/js/app-shared.js?v=61"></script>
   <script src="assets/js/app-metier.js?v=60"></script>
   <script src="assets/js/api.js?v=60"></script>
   <script>
@@ -34,6 +34,8 @@
         return;
       }
       const room = r.data;
+      const eligibility=await apiGet("/api/bookings/eligibility");
+      const canRequest=eligibility.ok && eligibility.data.canRequest;
       const equip = (room.equipment || []).map((e) => `<span class="tag tag-ok">${escapeHtml(e)}</span>`).join(" ");
       document.getElementById("detail").innerHTML = `
         <h2>${escapeHtml(room.name)}</h2>
@@ -43,12 +45,12 @@
         <p>Equipements : ${equip || "—"}</p>
         ${room.manager ? `<p><strong>Responsable :</strong> ${escapeHtml(room.manager)}</p>` : ""}
         ${room.bookingRules ? `<p><strong>Regles :</strong> ${escapeHtml(room.bookingRules)}</p>` : ""}
-        <a class="btn btn-primary" href="bookings.html?room=${encodeURIComponent(room.id)}">Reserver</a>`;
+        ${room.available && canRequest ? `<a class="btn btn-primary" href="bookings.html?room=${encodeURIComponent(room.id)}">Réserver</a>` : getRole()==="ETUDIANT" && !canRequest ? '<p class="muted">Réservation réservée aux responsables étudiants autorisés.</p>' : ''}`;
 
-      const bk = await apiGet("/api/bookings?period=upcoming");
+      const bk = await apiGet("/api/bookings/availability?roomId="+encodeURIComponent(id));
       const slots = document.getElementById("slots");
       if (bk.ok) {
-        const same = (bk.data.bookings || []).filter((b) => b.roomId === id && b.status !== "CANCELLED").slice(0, 8);
+        const same = (bk.data.slots || []).slice(0,8);
         slots.innerHTML = same.length
           ? same
               .map(
@@ -57,7 +59,7 @@
               ${formatDateTime(b.start)} → ${formatDateTime(b.end)}</div>`
               )
               .join("")
-          : emptyState("Libre", "Aucun creneau affiche pour cette salle.");
+          : emptyState("Aucun créneau programmé", "Aucune réservation active à venir pour cette salle.");
       } else {
         slots.innerHTML = emptyState("Planning", "Aucun créneau à afficher pour le moment.");
       }

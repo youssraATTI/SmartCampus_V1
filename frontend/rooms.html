@@ -15,7 +15,9 @@
   <script src="assets/js/api.js?v=60"></script>
   <script>
     const qs = new URLSearchParams(location.search);
-    mountApp("rooms", "Explorer les salles", "Recherche, filtres et r\u00e9servation", (main) => {
+    mountApp("rooms", "Explorer les salles", "Recherche, filtres et r\u00e9servation", async (main) => {
+      const eligibility=await apiGet("/api/bookings/eligibility");
+      const canRequest=eligibility.ok && eligibility.data.canRequest;
       main.innerHTML =
         '<div class="card">' +
         '<div class="rooms-toolbar">' +
@@ -70,7 +72,6 @@
       function renderRoomCard(room) {
         const st = roomStatusLabel(room.available, room.closed);
         const equip = (room.equipment || [])
-          .slice(0, 4)
           .map((e) => '<span class="tag tag-ok">' + escapeHtml(e) + "</span>")
           .join("");
         return (
@@ -96,9 +97,8 @@
           '<a class="btn btn-outline btn-sm" href="room.html?id=' +
           encodeURIComponent(room.id) +
           '">D\u00e9tails</a>' +
-          '<a class="btn btn-primary btn-sm" href="bookings.html?room=' +
-          encodeURIComponent(room.id) +
-          '">R\u00e9server</a></div></article>'
+          (canRequest && room.available ? '<a class="btn btn-primary btn-sm" href="bookings.html?room=' +
+          encodeURIComponent(room.id) + '">Réserver</a>' : '') + '</div></article>'
         );
       }
 
