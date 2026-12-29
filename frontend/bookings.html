@@ -10,7 +10,7 @@
 <body class="app-body">
   <div id="root"></div>
   <script src="assets/js/api-config.js?v=12"></script>
-  <script src="assets/js/app-shared.js?v=62"></script>
+  <script src="assets/js/app-shared.js?v=63"></script>
   <script src="assets/js/app-metier.js?v=60"></script>
   <script src="assets/js/api.js?v=60"></script>
   <script>
@@ -111,7 +111,7 @@
             .join("");
         const showEquipment=()=>{
           const room=rooms.find(r=>r.id===sel.value);
-          document.getElementById("roomEquipment").textContent=room?"Équipements : "+(room.equipment||[]).join(", "):"";
+          document.getElementById("roomEquipment").textContent=room?"Équipements : "+((room.equipment||[]).join(", ") || "—")+" · Réservation : "+roomAdvanceLabel(room.minAdvanceHours):"";
         };
         sel.addEventListener("change",showEquipment);
         showEquipment();
@@ -305,8 +305,10 @@
         feedback.innerHTML = '<span class="status-pill ' + st.cls + '">' + escapeHtml(st.text) + '</span>';
         if (room.slotStatus === "PRIORITY")
           feedback.append(" · Soumis à la décision du personnel ou de l’administration.");
+        if (room.slotStatus === "LEAD_TIME")
+          feedback.append(" · "+roomAdvanceLabel(room.minAdvanceHours)+". Choisissez un créneau ultérieur.");
         submit.disabled = room.slotAvailable !== true;
-        if (allowWait && role === "ETUDIANT" && room.available && !room.slotAvailable)
+        if (allowWait && role === "ETUDIANT" && roomSlotWaitable(room))
           showWaitOffer({roomId,start,end});
       }
       ["roomId","start","end"].forEach(id =>

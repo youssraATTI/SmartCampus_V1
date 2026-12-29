@@ -10,7 +10,7 @@
 <body class="app-body">
   <div id="root"></div>
   <script src="assets/js/api-config.js?v=12"></script>
-  <script src="assets/js/app-shared.js?v=62"></script>
+  <script src="assets/js/app-shared.js?v=63"></script>
   <script src="assets/js/app-metier.js?v=60"></script>
   <script src="assets/js/api.js?v=60"></script>
   <script>
@@ -46,7 +46,7 @@
       const equip = (room.equipment || []).map((e) => `<span class="tag tag-ok">${escapeHtml(e)}</span>`).join(" ");
       const st = roomSlotStatusLabel(room);
       const requestable = room.available && (!slot || room.slotAvailable === true);
-      const waitable = slot && room.available && !requestable && getRole()==="ETUDIANT" && canRequest;
+      const waitable = slot && roomSlotWaitable(room) && getRole()==="ETUDIANT" && canRequest;
       document.getElementById("detail").innerHTML = `
         <h2>${escapeHtml(room.name)}</h2>
         <p class="muted">${escapeHtml(room.id)} · ${escapeHtml(room.building)} · Etage ${room.floor ?? "—"}</p>
@@ -55,7 +55,8 @@
         ${slot ? escapeHtml(formatDateTime(slot.get("start")) + " → " + formatDateTime(slot.get("end"))) : ""}</p>
         <p>Equipements : ${equip || "—"}</p>
         ${room.manager ? `<p><strong>Responsable :</strong> ${escapeHtml(room.manager)}</p>` : ""}
-        ${room.bookingRules ? `<p><strong>Regles :</strong> ${escapeHtml(room.bookingRules)}</p>` : ""}
+        <p><strong>Délai de réservation :</strong> ${escapeHtml(roomAdvanceLabel(room.minAdvanceHours))}</p>
+        ${room.bookingRules ? `<p><strong>Consignes :</strong> ${escapeHtml(room.bookingRules)}</p>` : ""}
         ${requestable && canRequest ? `<a class="btn btn-primary" href="${bookingLink}">${room.slotStatus === "PRIORITY" ? "Demande prioritaire" : "Réserver"}</a>` :
           waitable ? `<a class="btn btn-outline" href="${bookingLink}">Liste d’attente</a>` :
           getRole()==="ETUDIANT" && !canRequest ? '<p class="muted">Réservation réservée aux responsables étudiants autorisés.</p>' : ''}`;

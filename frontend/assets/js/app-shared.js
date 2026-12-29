@@ -55,11 +55,21 @@ function roomSlotStatusLabel(room) {
     PENDING: { text: "Demande en attente", cls: "tag-wait" },
     RESERVED: { text: "Déjà réservée", cls: "status-busy" },
     COURSE: { text: "Cours programmé", cls: "status-busy" },
-    CLOSED: { text: "Fermée", cls: "status-closed" }
+    CLOSED: { text: "Fermée", cls: "status-closed" },
+    LEAD_TIME: { text: "Délai de réservation insuffisant", cls: "status-busy" }
   };
   return statuses[room.slotStatus] || (room.available ?
     { text: "Ouverte", cls: "status-available" } :
     { text: "Fermée", cls: "status-closed" });
+}
+
+function roomAdvanceLabel(hours) {
+  const labels = { 12: "12 h à l’avance", 24: "24 h à l’avance", 168: "7 jours à l’avance" };
+  return labels[Number(hours)] ? "Au moins " + labels[Number(hours)] : "Aucun délai minimum";
+}
+
+function roomSlotWaitable(room) {
+  return room.available && ["PENDING", "RESERVED", "COURSE"].includes(room.slotStatus);
 }
 
 function formatDateTime(iso) {

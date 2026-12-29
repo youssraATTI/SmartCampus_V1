@@ -37,9 +37,9 @@ Auth : `Authorization: Bearer <JWT>` sauf endpoints publics.
 | DELETE | `/api/admin/rooms/{id}` | — | 200 / 409 |
 | PATCH | `/api/admin/rooms/{id}/status` | `{ available: boolean }` | 200 SC-47 |
 
-Champs salle attendus par le front : `id`, `name`, `building`, `floor`, `capacity`, `available`, `equipment[]`, `manager`, `bookingRules`.
+Champs salle attendus par le front : `id`, `name`, `building`, `floor`, `capacity`, `available`, `equipment[]`, `manager`, `bookingRules`, `minAdvanceHours`. Le délai est numérique : 12, 24, 168 (7 jours), ou 0 (aucun délai). Seuls ADMIN/PERSONNEL peuvent le modifier ; une valeur omise préserve le délai existant. Les anciennes salles sans délai sont lues comme 0.
 
-Si `start` et `end` sont fournis ensemble (ISO local, début futur et fin strictement postérieure), la réponse ajoute `slotStatus` (`FREE`, `PRIORITY`, `PENDING`, `RESERVED`, `COURSE`, `CLOSED`) et `slotAvailable` (vrai si `FREE` ou, pour le professeur, `PRIORITY`). `available` reste le statut d'ouverture de la salle. Pour la liste, `availableOnly=true` filtre selon le créneau ou, sans dates, selon l'ouverture. Les identités des occupants ne sont pas divulguées. La disponibilité ne confère pas l'autorisation de réserver ; celle-ci et les conflits sont revérifiés au POST.
+Si `start` et `end` sont fournis ensemble (ISO local, début futur et fin strictement postérieure), la réponse ajoute `slotStatus` (`FREE`, `PRIORITY`, `PENDING`, `RESERVED`, `COURSE`, `CLOSED`, `LEAD_TIME` (début trop proche pour le délai de la salle)) et `slotAvailable` (vrai si `FREE` ou, pour le professeur, `PRIORITY`). `available` reste le statut d'ouverture de la salle. Pour la liste, `availableOnly=true` filtre selon le créneau ou, sans dates, selon l'ouverture. Les identités des occupants ne sont pas divulguées. La disponibilité ne confère pas l'autorisation de réserver ; celle-ci, les conflits et le délai minimum sont revérifiés au POST. Le PUT contrôle le délai si le créneau ou la salle change ; une demande existante n’est pas annulée par un changement de délai.
 
 ## BOOK (SC-51, SC-57, SC-59)
 

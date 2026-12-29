@@ -132,4 +132,91 @@ class RoomAvailabilityIT {
         .param("start",LocalDateTime.now().minusDays(1).toString()).param("end",to.toString())).andExpect(status().isBadRequest());
     mvc.perform(get("/api/rooms").param("start",from.toString()).param("end",to.toString())).andExpect(status().isUnauthorized());
   }
+
+  private String roomBody(String room, Integer hours) throws Exception {
+    Map<String,Object> body = new java.util.LinkedHashMap<>(Map.of(
+        "id",room,"name","Salle de test délais","building","Test","floor",0,
+        "capacity",20,"equipment",java.util.List.of(),"available",true,
+        "manager","scolarite@ensa.ma","bookingRules","Consignes"));
+    if (hours != null) body.put("minAdvanceHours",hours);
+    return json.writeValueAsString(body);
+  }
+
+  @Test
+  void roomManagersSetDeadlineAndServerEnforcesItForEveryBookingRole() throws Exception {
+    Actor admin=actor("ADMIN"), staff=actor("PERSONNEL"), student=actor("ETUDIANT"), prof=actor("PROFESSEUR");
+    String room="RULE-"+UUID.randomUUID().toString().substring(0,8).toUpperCase(java.util.Locale.ROOT);
+    String pendingId=null;
+    try {
+      mvc.perform(post("/api/admin/rooms").header("Authorization",admin.auth())
+          .contentType(MediaType.APPLICATION_JSON).content(roomBody(room,12))).andExpect(status().isOk());
+      mvc.perform(put("/api/admin/users/booking-authorization").header("Authorization",admin.auth())
+          .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(
+              Map.of("email",student.email(),"bookingResponsibility","DELEGATE")))).andExpect(status().isOk());
+      mvc.perform(put("/api/admin/rooms/{id}",room).header("Authorization",student.auth())
+          .contentType(MediaType.APPLICATION_JSON).content(roomBody(room,24))).andExpect(status().isForbidden());
+      mvc.perform(put("/api/admin/rooms/{id}",room).header("Authorization",prof.auth())
+          .contentType(MediaType.APPLICATION_JSON).content(roomBody(room,24))).andExpect(status().isForbidden());
+      mvc.perform(put("/api/admin/rooms/{id}",room).header("Authorization",staff.auth())
+          .contentType(MediaType.APPLICATION_JSON).content(roomBody(room,13))).andExpect(status().isBadRequest());
+
+      for(int hours:new int[]{12,24,168}) {
+        mvc.perform(put("/api/admin/rooms/{id}",room).header("Authorization",staff.auth())
+            .contentType(MediaType.APPLICATION_JSON).content(roomBody(room,hours))).andExpect(status().isOk());
+        var tooSoon=LocalDateTime.now().plusHours(hours).minusMinutes(10);
+        var valid=LocalDateTime.now().plusHours(hours).plusMinutes(10);
+        for(Actor requester:java.util.List.of(student,prof,staff)) {
+          assertSlot(requester,room,tooSoon,tooSoon.plusHours(1),"LEAD_TIME",false);
+          assertSlot(requester,room,valid,valid.plusHours(1),"FREE",true);
+          mvc.perform(post("/api/bookings").header("Authorization",requester.auth())
+              .contentType(MediaType.APPLICATION_JSON).content(slotBody(room,tooSoon,tooSoon.plusHours(1))))
+              .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value(
+                  org.hamcrest.Matchers.containsString(hours==168?"7 jours":hours+" h")));
+        }
+        mvc.perform(get("/api/rooms/{id}",room).header("Authorization",student.auth()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.minAdvanceHours").value(hours));
+        mvc.perform(get("/api/rooms").header("Authorization",prof.auth())
+            .param("start",tooSoon.toString()).param("end",tooSoon.plusHours(1).toString())
+            .param("availableOnly","true").param("building","Test"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.count").value(0));
+        pendingId=makeBooking(prof,room,valid,valid.plusHours(1));
+        mvc.perform(put("/api/bookings/{id}",pendingId).header("Authorization",prof.auth())
+            .contentType(MediaType.APPLICATION_JSON).content(slotBody(room,tooSoon,tooSoon.plusHours(1))))
+            .andExpect(status().isBadRequest());
+        mvc.perform(delete("/api/bookings/{id}",pendingId).header("Authorization",prof.auth()))
+            .andExpect(status().isOk());
+        pendingId=null;
+      }
+
+      // A legacy update and closing/reopening must preserve the configured delay.
+      mvc.perform(put("/api/admin/rooms/{id}",room).header("Authorization",admin.auth())
+          .contentType(MediaType.APPLICATION_JSON).content(roomBody(room,null))).andExpect(status().isOk());
+      for(boolean open:new boolean[]{false,true})
+        mvc.perform(patch("/api/admin/rooms/{id}/status",room).header("Authorization",staff.auth())
+            .contentType(MediaType.APPLICATION_JSON).content("{\"available\":"+open+"}")).andExpect(status().isOk());
+      mvc.perform(get("/api/rooms/{id}",room).header("Authorization",student.auth()))
+          .andExpect(status().isOk()).andExpect(jsonPath("$.minAdvanceHours").value(168));
+
+      mvc.perform(put("/api/admin/rooms/{id}",room).header("Authorization",admin.auth())
+          .contentType(MediaType.APPLICATION_JSON).content(roomBody(room,12))).andExpect(status().isOk());
+      var soon=LocalDateTime.now().plusHours(13);
+      pendingId=makeBooking(student,room,soon,soon.plusHours(1));
+      mvc.perform(put("/api/admin/rooms/{id}",room).header("Authorization",staff.auth())
+          .contentType(MediaType.APPLICATION_JSON).content(roomBody(room,168))).andExpect(status().isOk());
+      assertSlot(prof,room,soon,soon.plusHours(1),"LEAD_TIME",false);
+      mvc.perform(post("/api/bookings/waitlist").header("Authorization",student.auth())
+          .contentType(MediaType.APPLICATION_JSON).content(slotBody(room,soon,soon.plusHours(1))))
+          .andExpect(status().isPreconditionFailed());
+      // An already-submitted request can be approved even after the delay is increased.
+      mvc.perform(post("/api/bookings/{id}/validate",pendingId).header("Authorization",admin.auth()))
+          .andExpect(status().isOk());
+      mvc.perform(delete("/api/bookings/{id}",pendingId).header("Authorization",student.auth()))
+          .andExpect(status().isOk());
+      pendingId=null;
+    } finally {
+      if(pendingId!=null)
+        mvc.perform(delete("/api/bookings/{id}",pendingId).header("Authorization",admin.auth()));
+      mvc.perform(delete("/api/admin/rooms/{id}",room).header("Authorization",admin.auth()));
+    }
+  }
 }

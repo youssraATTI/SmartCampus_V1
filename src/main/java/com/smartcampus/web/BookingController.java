@@ -60,6 +60,7 @@ public class BookingController {
       case 409 -> "Le créneau est libre. Envoyez une demande de réservation.";
       case 403 -> "Seuls les étudiants responsables autorisés peuvent rejoindre la liste d’attente.";
       case 422 -> "Vous avez déjà une réservation sur ce créneau.";
+      case 412 -> "Le délai minimum de réservation de cette salle n’est pas respecté.";
       default -> "Vérifiez la salle et les horaires.";
     };
     return ResponseEntity.status(status).body(Map.of("message",message));
