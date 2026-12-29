@@ -141,6 +141,15 @@ public class RoomService {
 
   @org.springframework.transaction.annotation.Transactional
   public synchronized OperationResult upsert(Room room) {
+    return saveRoom(room, null);
+  }
+
+  @org.springframework.transaction.annotation.Transactional
+  public synchronized OperationResult save(Room room, boolean create) {
+    return saveRoom(room, create);
+  }
+
+  private OperationResult saveRoom(Room room, Boolean create) {
     if (room==null || room.name()==null || room.name().isBlank() || room.name().length()>160 ||
         room.building()==null || room.building().isBlank() || room.building().length()>100 ||
         room.capacity()<1 || room.capacity()>10000 || room.equipment()==null ||
@@ -153,6 +162,11 @@ public class RoomService {
       return OperationResult.invalid("Choisissez un délai de 12 h, 24 h ou 7 jours.");
     lockRoomPolicy();
     lockInventory();
+    boolean exists = findById(room.id()).isPresent();
+    if (Boolean.TRUE.equals(create) && exists)
+      return OperationResult.conflict("Une salle possède déjà cet identifiant. Utilisez Modifier.");
+    if (Boolean.FALSE.equals(create) && !exists)
+      return OperationResult.notFound("Salle introuvable.");
     // Older API clients omitting the field must not erase an existing rule.
     if (room.minAdvanceHours() == null) {
       int previous = findById(room.id()).map(Room::advanceHours).orElse(0);
@@ -194,15 +208,17 @@ public class RoomService {
   }
 
   @org.springframework.transaction.annotation.Transactional
-  public synchronized OperationResult delete(String id) {
+  public synchronized OperationResult delete(String id, java.util.function.Predicate<String> hasCommitments) {
     if (!isValidId(id)) {
       return OperationResult.invalid("Identifiant invalide.");
     }
+    lockRoomPolicy();
     lockInventory();
-    Room removed = rooms.remove(id.toUpperCase(Locale.ROOT));
-    if (removed == null) {
-      return OperationResult.invalid("Salle introuvable.");
-    }
+    Room removed = findById(id).orElse(null);
+    if (removed == null) return OperationResult.notFound("Salle introuvable.");
+    if (hasCommitments.test(id))
+      return OperationResult.conflict("Cette salle contient des cours, des réservations ou une liste d’attente à venir. Fermez-la plutôt, ou déplacez les engagements avant de la supprimer.");
+    rooms.remove(id.toUpperCase(Locale.ROOT));
     for(var item:new ArrayList<>(equipment.values())) if(item.roomId().equalsIgnoreCase(id))
       equipment.put(item.id(),new Equipment(item.id(),item.name(),item.roomId(),"RETIRED","Salle supprimée",java.time.Instant.now().toString()));
     initialized.remove(removed.id());
@@ -211,7 +227,9 @@ public class RoomService {
 
   public enum OpOutcome {
     OK,
-    INVALID
+    INVALID,
+    CONFLICT,
+    NOT_FOUND
   }
 
   public record OperationResult(OpOutcome outcome, String message) {
@@ -221,6 +239,14 @@ public class RoomService {
 
     public static OperationResult invalid(String message) {
       return new OperationResult(OpOutcome.INVALID, message);
+    }
+
+    public static OperationResult conflict(String message) {
+      return new OperationResult(OpOutcome.CONFLICT, message);
+    }
+
+    public static OperationResult notFound(String message) {
+      return new OperationResult(OpOutcome.NOT_FOUND, message);
     }
 
     public boolean success() {

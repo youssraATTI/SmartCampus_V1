@@ -2,6 +2,7 @@ package com.smartcampus.web;
 
 import com.smartcampus.audit.AuditService;
 import com.smartcampus.auth.RoleAccessService;
+import com.smartcampus.booking.BookingService;
 import com.smartcampus.room.Room;
 import com.smartcampus.room.RoomService;
 import org.springframework.http.HttpStatus;
@@ -27,13 +28,16 @@ public class RoomAdminController {
   private final JwtAuth jwtAuth;
   private final RoleAccessService roleAccess;
   private final AuditService audit;
+  private final BookingService bookingService;
 
   public RoomAdminController(
-      RoomService roomService, JwtAuth jwtAuth, RoleAccessService roleAccess, AuditService audit) {
+      RoomService roomService, JwtAuth jwtAuth, RoleAccessService roleAccess, AuditService audit,
+      BookingService bookingService) {
     this.roomService = roomService;
     this.jwtAuth = jwtAuth;
     this.roleAccess = roleAccess;
     this.audit = audit;
+    this.bookingService = bookingService;
   }
 
   @PostMapping
@@ -87,10 +91,8 @@ public class RoomAdminController {
     if (!roleAccess.canAccess(claims.role(), "rooms-manage")) {
       return forbidden();
     }
-    RoomService.OperationResult result = roomService.delete(id);
-    if (!result.success()) {
-      return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", result.message()));
-    }
+    RoomService.OperationResult result = bookingService.deleteRoom(id);
+    if (!result.success()) return failure(result);
     audit.log("ROOM_DELETE", claims.email(), id);
     return ResponseEntity.ok(Map.of("message", result.message()));
   }
@@ -115,12 +117,19 @@ public class RoomAdminController {
             body.manager(),
             body.bookingRules(),
             body.minAdvanceHours());
-    RoomService.OperationResult result = roomService.upsert(room);
-    if (!result.success()) {
-      return ResponseEntity.badRequest().body(Map.of("message", result.message()));
-    }
+    RoomService.OperationResult result = roomService.save(room, "ROOM_CREATE".equals(auditType));
+    if (!result.success()) return failure(result);
     audit.log(auditType, claims.email(), body.id());
     return ResponseEntity.ok(Map.of("message", result.message()));
+  }
+
+  private static ResponseEntity<Map<String, String>> failure(RoomService.OperationResult result) {
+    HttpStatus status = switch(result.outcome()) {
+      case CONFLICT -> HttpStatus.CONFLICT;
+      case NOT_FOUND -> HttpStatus.NOT_FOUND;
+      default -> HttpStatus.BAD_REQUEST;
+    };
+    return ResponseEntity.status(status).body(Map.of("message", result.message()));
   }
 
   private static ResponseEntity<Map<String, String>> unauthorized() {

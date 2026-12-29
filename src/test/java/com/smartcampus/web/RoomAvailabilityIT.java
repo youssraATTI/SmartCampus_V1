@@ -219,4 +219,51 @@ class RoomAvailabilityIT {
       mvc.perform(delete("/api/admin/rooms/{id}",room).header("Authorization",admin.auth()));
     }
   }
+
+  @Test
+  void staffAndAdminCanManageRoomsButCannotDeleteAnOccupiedRoom() throws Exception {
+    Actor admin=actor("ADMIN"), staff=actor("PERSONNEL"), prof=actor("PROFESSEUR"), student=actor("ETUDIANT");
+    String room="CRUD-"+UUID.randomUUID().toString().substring(0,8).toUpperCase(java.util.Locale.ROOT);
+    String pendingId=null;
+    try {
+      mvc.perform(post("/api/admin/rooms").header("Authorization",staff.auth())
+          .contentType(MediaType.APPLICATION_JSON).content(roomBody(room,12))).andExpect(status().isOk());
+      mvc.perform(post("/api/admin/rooms").header("Authorization",admin.auth())
+          .contentType(MediaType.APPLICATION_JSON).content(roomBody(room,24))).andExpect(status().isConflict());
+      mvc.perform(get("/api/rooms/{id}",room).header("Authorization",student.auth()))
+          .andExpect(status().isOk()).andExpect(jsonPath("$.minAdvanceHours").value(12));
+      var changed=json.readTree(roomBody(room,24));
+      ((com.fasterxml.jackson.databind.node.ObjectNode)changed).put("name","Salle modifiée").put("capacity",50);
+      mvc.perform(put("/api/admin/rooms/{id}",room).header("Authorization",admin.auth())
+          .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(changed))).andExpect(status().isOk());
+      mvc.perform(get("/api/rooms/{id}",room).header("Authorization",staff.auth()))
+          .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Salle modifiée"))
+          .andExpect(jsonPath("$.capacity").value(50)).andExpect(jsonPath("$.minAdvanceHours").value(24));
+      for(Actor requester:java.util.List.of(student,prof)) {
+        mvc.perform(delete("/api/admin/rooms/{id}",room).header("Authorization",requester.auth()))
+            .andExpect(status().isForbidden());
+      }
+      var start=LocalDateTime.now().plusDays(10);
+      pendingId=makeBooking(prof,room,start,start.plusHours(1));
+      mvc.perform(delete("/api/admin/rooms/{id}",room).header("Authorization",staff.auth()))
+          .andExpect(status().isConflict());
+      mvc.perform(post("/api/bookings/{id}/validate",pendingId).header("Authorization",admin.auth()))
+          .andExpect(status().isOk());
+      mvc.perform(delete("/api/admin/rooms/{id}",room).header("Authorization",admin.auth()))
+          .andExpect(status().isConflict());
+      mvc.perform(delete("/api/bookings/{id}",pendingId).header("Authorization",prof.auth()))
+          .andExpect(status().isOk());
+      pendingId=null;
+      mvc.perform(delete("/api/admin/rooms/{id}",room).header("Authorization",staff.auth()))
+          .andExpect(status().isOk());
+      mvc.perform(get("/api/rooms/{id}",room).header("Authorization",student.auth()))
+          .andExpect(status().isNotFound());
+      mvc.perform(put("/api/admin/rooms/{id}",room).header("Authorization",admin.auth())
+          .contentType(MediaType.APPLICATION_JSON).content(roomBody(room,24))).andExpect(status().isNotFound());
+    } finally {
+      if(pendingId!=null)
+        mvc.perform(delete("/api/bookings/{id}",pendingId).header("Authorization",admin.auth()));
+      mvc.perform(delete("/api/admin/rooms/{id}",room).header("Authorization",admin.auth()));
+    }
+  }
 }

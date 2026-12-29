@@ -32,9 +32,9 @@ Auth : `Authorization: Bearer <JWT>` sauf endpoints publics.
 |---------|--------|-------|---------|
 | GET | `/api/rooms` | `availableOnly`, `building?`, `minCapacity?`, `equipment?`, `start?`, `end?` | 200 `{ rooms[], count }` ; 400 créneau invalide |
 | GET | `/api/rooms/{id}` | `start?`, `end?` | 200 fiche salle ; 400 créneau invalide ; 404 |
-| POST | `/api/admin/rooms` | corps salle | 201 (PERSONNEL/ADMIN) |
-| PUT | `/api/admin/rooms/{id}` | corps salle | 200 |
-| DELETE | `/api/admin/rooms/{id}` | — | 200 / 409 |
+| POST | `/api/admin/rooms` | corps salle | 200 (PERSONNEL/ADMIN) ; 409 identifiant déjà utilisé |
+| PUT | `/api/admin/rooms/{id}` | corps salle | 200 ; 404 salle inexistante |
+| DELETE | `/api/admin/rooms/{id}` | — | 200 ; 404 salle inexistante ; 409 cours, réservation active ou liste d’attente à venir |
 | PATCH | `/api/admin/rooms/{id}/status` | `{ available: boolean }` | 200 SC-47 |
 
 Champs salle attendus par le front : `id`, `name`, `building`, `floor`, `capacity`, `available`, `equipment[]`, `manager`, `bookingRules`, `minAdvanceHours`. Le délai est numérique : 12, 24, 168 (7 jours), ou 0 (aucun délai). Seuls ADMIN/PERSONNEL peuvent le modifier ; une valeur omise préserve le délai existant. Les anciennes salles sans délai sont lues comme 0.
