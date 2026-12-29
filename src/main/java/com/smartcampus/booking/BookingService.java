@@ -652,6 +652,17 @@ public class BookingService {
     };
   }
 
+  /** Deletion is serialized with reservation writes; the room service also holds the database lock. */
+  public synchronized RoomService.OperationResult deleteRoom(String roomId) {
+    return roomService.delete(roomId, id -> {
+      var now = LocalDateTime.now();
+      return store.values().stream().anyMatch(r -> r.roomId().equalsIgnoreCase(id)
+              && active(r) && parse(r.end()).isAfter(now))
+          || waits.values().stream().anyMatch(w -> w.roomId().equalsIgnoreCase(id)
+              && parse(w.start()).isAfter(now));
+    });
+  }
+
   public boolean hasCommitments(String email) {
     if (sharedDb != null) sharedDb.execute("select pg_advisory_xact_lock(703)");
     return store.values().stream().anyMatch(r -> r.userEmail().equalsIgnoreCase(email)
