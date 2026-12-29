@@ -48,6 +48,20 @@ function roomStatusLabel(available, closed) {
   return { text: "Disponible", cls: "status-available" };
 }
 
+function roomSlotStatusLabel(room) {
+  const statuses = {
+    FREE: { text: "Disponible", cls: "status-available" },
+    PRIORITY: { text: "Demande prioritaire possible", cls: "tag-wait" },
+    PENDING: { text: "Demande en attente", cls: "tag-wait" },
+    RESERVED: { text: "Déjà réservée", cls: "status-busy" },
+    COURSE: { text: "Cours programmé", cls: "status-busy" },
+    CLOSED: { text: "Fermée", cls: "status-closed" }
+  };
+  return statuses[room.slotStatus] || (room.available ?
+    { text: "Ouverte", cls: "status-available" } :
+    { text: "Fermée", cls: "status-closed" });
+}
+
 function formatDateTime(iso) {
   if (!iso) return "—";
   const d = new Date(iso.replace(" ", "T"));
