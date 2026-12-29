@@ -169,6 +169,7 @@ public class BookingService {
     var from=parse(start); var to=parse(end);
     if(from==null || to==null || !from.isAfter(LocalDateTime.now()) || !to.isAfter(from)
         || !roomService.findById(room).map(r->r.available()).orElse(false)) return 400;
+    if (advanceError(room, from, LocalDateTime.now()) != null) return 412;
     String rid=room.toUpperCase(Locale.ROOT);
     if(!hasOverlap(rid,from,to,null)) return 409;
     for(var r:store.values()) {
@@ -208,10 +209,12 @@ public class BookingService {
       if(!parse(w.start()).isAfter(now)) { waits.remove(w.id()); continue; }
       if(!w.roomId().equalsIgnoreCase(room) || hasOverlap(room,parse(w.start()),parse(w.end()),null)) continue;
       boolean open=roomService.findById(room).map(r->r.available()).orElse(false);
-      inbox.notify(w.owner(),open?"Créneau libéré":"Salle indisponible",
-          room+" · "+w.start().replace('T',' ')+" — "+(open?
-          "Revenez dans Réservations pour faire votre demande. Ce créneau ne vous est pas réservé.":
-          "La salle est fermée. Choisissez une autre salle."));
+      String deadline = advanceError(room, parse(w.start()), now);
+      boolean requestable = open && deadline == null;
+      inbox.notify(w.owner(),requestable?"Créneau libéré":"Créneau non réservable",
+          room+" · "+w.start().replace('T',' ')+" — "+(!open?
+          "La salle est fermée. Choisissez une autre salle.":deadline != null ? deadline :
+          "Revenez dans Réservations pour faire votre demande. Ce créneau ne vous est pas réservé."));
       waits.remove(w.id());
       audit.log("WAIT_NOTIFY",w.owner(),w.id());
     }
@@ -288,6 +291,8 @@ public class BookingService {
       return Result.bad("La fin doit etre apres le debut.");
     }
     if (!startDt.isAfter(LocalDateTime.now())) return Result.bad("Choisissez un créneau futur.");
+    String advance = advanceError(roomId, startDt, LocalDateTime.now());
+    if (advance != null) return Result.bad(advance);
     if (recurring && endDt.isAfter(startDt.plusWeeks(1))) return Result.bad("Les occurrences se chevauchent.");
     if (role != UserRole.PROFESSEUR && role != UserRole.PERSONNEL && recurring) {
       return Result.bad("Les professeurs et le personnel peuvent créer une réservation récurrente.");
@@ -403,14 +408,23 @@ public class BookingService {
   }
 
   public enum SlotStatus {
-    FREE, PRIORITY, PENDING, RESERVED, COURSE, CLOSED;
+    FREE, PRIORITY, PENDING, RESERVED, COURSE, CLOSED, LEAD_TIME;
 
     public boolean requestable() { return this == FREE || this == PRIORITY; }
+  }
+
+  /** A minimum lead time applies at submission, not later at approval. */
+  private String advanceError(String roomId, LocalDateTime start, LocalDateTime now) {
+    int hours = roomService.findById(roomId).map(com.smartcampus.room.Room::advanceHours).orElse(0);
+    if (hours == 0 || !start.isBefore(now.plusHours(hours))) return null;
+    return "Cette salle doit être réservée au moins " + (hours == 168 ? "7 jours" : hours + " h")
+        + " à l’avance. Choisissez un créneau ultérieur.";
   }
 
   /** Availability of a specific interval, without exposing the identity of other requesters. */
   public SlotStatus slotStatus(String room, LocalDateTime start, LocalDateTime end, UserRole role) {
     if (!roomService.findById(room).map(r -> r.available()).orElse(false)) return SlotStatus.CLOSED;
+    if (advanceError(room, start, LocalDateTime.now()) != null) return SlotStatus.LEAD_TIME;
     var conflicts = overlaps(room, start, end, null);
     if (conflicts.isEmpty()) return SlotStatus.FREE;
     if (conflicts.stream().anyMatch(r -> "CONFIRMED".equals(r.status()) && timetable.containsKey(r.id())))
@@ -460,6 +474,10 @@ public class BookingService {
     if (!roomService.findById(roomId).map(x -> x.available()).orElse(false))
       return Result.bad("La salle doit être disponible.");
     Lesson lesson=timetable.get(id);
+    if (lesson == null && (!r.roomId().equalsIgnoreCase(roomId) || !parse(r.start()).equals(from) || !parse(r.end()).equals(to))) {
+      String advance = advanceError(roomId, from, now);
+      if (advance != null) return Result.bad(advance);
+    }
     if(lesson!=null && (!from.toLocalDate().equals(to.toLocalDate()) || busy(lesson.group(),r.userEmail(),from,to,id)))
       return Result.conflict("Promotion ou enseignant indisponible sur ce créneau.");
     String status = manager(role) ? r.status() : "PENDING";

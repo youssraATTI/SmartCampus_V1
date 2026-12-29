@@ -127,6 +127,7 @@ public class RoomService {
     view.put("capacity", room.capacity());
     view.put("equipment", functionalEquipment(room));
     view.put("available", room.available());
+    view.put("minAdvanceHours", room.advanceHours());
     if (role != null && role != UserRole.ETUDIANT) {
       view.put("manager", room.manager());
       view.put("bookingRules", room.bookingRules()!=null && room.bookingRules().contains("validation prof") ? "Réservation : validation par le personnel ou l’administration." : room.bookingRules());
@@ -148,14 +149,30 @@ public class RoomService {
     if (!isValidId(room.id())) {
       return OperationResult.invalid("Identifiant de salle invalide.");
     }
+    if (room.minAdvanceHours() != null && !java.util.Set.of(0, 12, 24, 168).contains(room.minAdvanceHours()))
+      return OperationResult.invalid("Choisissez un délai de 12 h, 24 h ou 7 jours.");
+    lockRoomPolicy();
     lockInventory();
+    // Older API clients omitting the field must not erase an existing rule.
+    if (room.minAdvanceHours() == null) {
+      int previous = findById(room.id()).map(Room::advanceHours).orElse(0);
+      room = new Room(room.id(), room.name(), room.building(), room.floor(), room.capacity(),
+          room.equipment(), room.available(), room.manager(), room.bookingRules(), previous);
+    }
     add(room);
     if(sharedDb!=null || !initialized.isEmpty()) initEquipment(room);
     return OperationResult.ok("Salle enregistree.");
   }
 
   /** SC-47 : activer ou fermer une salle sans modifier les autres champs. */
-  public OperationResult setAvailability(String id, boolean available) {
+  private void lockRoomPolicy() {
+    if (sharedDb != null) sharedDb.execute("select pg_advisory_xact_lock(703)");
+  }
+
+  @org.springframework.transaction.annotation.Transactional
+  public synchronized OperationResult setAvailability(String id, boolean available) {
+    lockRoomPolicy();
+    lockInventory();
     Optional<Room> opt = findById(id);
     if (opt.isEmpty()) {
       return OperationResult.invalid("Salle introuvable.");
@@ -171,7 +188,8 @@ public class RoomService {
             room.equipment(),
             available,
             room.manager(),
-            room.bookingRules()));
+            room.bookingRules(),
+            room.minAdvanceHours()));
     return OperationResult.ok(available ? "Salle ouverte." : "Salle fermée.");
   }
 

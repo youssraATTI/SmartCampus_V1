@@ -113,7 +113,8 @@ public class RoomAdminController {
             body.equipment() == null ? List.of() : body.equipment(),
             body.available(),
             body.manager(),
-            body.bookingRules());
+            body.bookingRules(),
+            body.minAdvanceHours());
     RoomService.OperationResult result = roomService.upsert(room);
     if (!result.success()) {
       return ResponseEntity.badRequest().body(Map.of("message", result.message()));
@@ -139,5 +140,6 @@ public class RoomAdminController {
       List<String> equipment,
       boolean available,
       String manager,
-      String bookingRules) {}
+      String bookingRules,
+      Integer minAdvanceHours) {}
 }
