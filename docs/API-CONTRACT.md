@@ -30,14 +30,16 @@ Auth : `Authorization: Bearer <JWT>` sauf endpoints publics.
 
 | Methode | Chemin | Query | Reponse |
 |---------|--------|-------|---------|
-| GET | `/api/rooms` | `availableOnly`, `building?`, `minCapacity?`, `equipment?` | 200 `{ rooms[], count }` |
-| GET | `/api/rooms/{id}` | — | 200 fiche salle ; 404 |
+| GET | `/api/rooms` | `availableOnly`, `building?`, `minCapacity?`, `equipment?`, `start?`, `end?` | 200 `{ rooms[], count }` ; 400 créneau invalide |
+| GET | `/api/rooms/{id}` | `start?`, `end?` | 200 fiche salle ; 400 créneau invalide ; 404 |
 | POST | `/api/admin/rooms` | corps salle | 201 (PERSONNEL/ADMIN) |
 | PUT | `/api/admin/rooms/{id}` | corps salle | 200 |
 | DELETE | `/api/admin/rooms/{id}` | — | 200 / 409 |
 | PATCH | `/api/admin/rooms/{id}/status` | `{ available: boolean }` | 200 SC-47 |
 
 Champs salle attendus par le front : `id`, `name`, `building`, `floor`, `capacity`, `available`, `equipment[]`, `manager`, `bookingRules`.
+
+Si `start` et `end` sont fournis ensemble (ISO local, début futur et fin strictement postérieure), la réponse ajoute `slotStatus` (`FREE`, `PRIORITY`, `PENDING`, `RESERVED`, `COURSE`, `CLOSED`) et `slotAvailable` (vrai si `FREE` ou, pour le professeur, `PRIORITY`). `available` reste le statut d'ouverture de la salle. Pour la liste, `availableOnly=true` filtre selon le créneau ou, sans dates, selon l'ouverture. Les identités des occupants ne sont pas divulguées. La disponibilité ne confère pas l'autorisation de réserver ; celle-ci et les conflits sont revérifiés au POST.
 
 ## BOOK (SC-51, SC-57, SC-59)
 

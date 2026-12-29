@@ -2,6 +2,8 @@ package com.smartcampus.web;
 
 import com.smartcampus.auth.JwtTokenService;
 import com.smartcampus.auth.RoleAccessService;
+import com.smartcampus.auth.UserRole;
+import com.smartcampus.booking.BookingService;
 import com.smartcampus.room.Room;
 import com.smartcampus.room.RoomService;
 import org.springframework.http.HttpStatus;
@@ -13,6 +15,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -24,12 +29,15 @@ public class RoomController {
   private final RoomService roomService;
   private final JwtTokenService jwtTokenService;
   private final RoleAccessService roleAccessService;
+  private final BookingService bookingService;
 
   public RoomController(
-      RoomService roomService, JwtTokenService jwtTokenService, RoleAccessService roleAccessService) {
+      RoomService roomService, JwtTokenService jwtTokenService, RoleAccessService roleAccessService,
+      BookingService bookingService) {
     this.roomService = roomService;
     this.jwtTokenService = jwtTokenService;
     this.roleAccessService = roleAccessService;
+    this.bookingService = bookingService;
   }
 
   @GetMapping
@@ -38,7 +46,9 @@ public class RoomController {
       @RequestParam(value = "availableOnly", defaultValue = "true") boolean availableOnly,
       @RequestParam(value = "building", required = false) String building,
       @RequestParam(value="minCapacity",defaultValue="0") int minCapacity,
-      @RequestParam(value="equipment",defaultValue="") String equipment) {
+      @RequestParam(value="equipment",defaultValue="") String equipment,
+      @RequestParam(value="start",required=false) String start,
+      @RequestParam(value="end",required=false) String end) {
     JwtTokenService.JwtClaims claims = parseBearer(authHeader);
     if (claims == null) {
       return error(HttpStatus.UNAUTHORIZED, "Connectez-vous pour consulter les salles.");
@@ -46,12 +56,45 @@ public class RoomController {
     if (!roleAccessService.canAccess(claims.role(), "student")) {
       return error(HttpStatus.FORBIDDEN, "Acces refuse pour ce role.");
     }
-    List<Map<String, Object>> rooms = roomService.listForRole(claims.role(), availableOnly, building);
     if(minCapacity<0 || equipment.length()>120) return error(HttpStatus.BAD_REQUEST,"Filtres invalides.");
+    Slot slot;
+    try { slot = parseSlot(start, end); }
+    catch (IllegalArgumentException ex) { return error(HttpStatus.BAD_REQUEST, ex.getMessage()); }
+    if (slot != null && !bookingService.activeAccount(claims.email(), claims.role()))
+      return error(HttpStatus.FORBIDDEN, "Compte non autorisé.");
+    List<Map<String, Object>> rooms = roomService.listForRole(claims.role(), availableOnly, building);
     String term=fold(equipment);
     rooms=rooms.stream().filter(row->((Number)row.get("capacity")).intValue()>=minCapacity)
         .filter(row->term.isBlank() || fold(String.valueOf(row.get("equipment"))).contains(term)).toList();
+    if (slot != null) {
+      rooms = rooms.stream().map(row -> withSlot(row, slot, claims.role()))
+          .filter(row -> !availableOnly || Boolean.TRUE.equals(row.get("slotAvailable"))).toList();
+    }
     return ResponseEntity.ok(Map.of("rooms", rooms, "count", rooms.size()));
+  }
+
+  private record Slot(LocalDateTime start, LocalDateTime end) {}
+
+  private static Slot parseSlot(String start, String end) {
+    if (start == null && end == null) return null;
+    if (start == null || end == null)
+      throw new IllegalArgumentException("Indiquez le début et la fin du créneau.");
+    try {
+      LocalDateTime from = LocalDateTime.parse(start), to = LocalDateTime.parse(end);
+      if (!to.isAfter(from) || !from.isAfter(LocalDateTime.now()))
+        throw new IllegalArgumentException("Choisissez un créneau futur avec une fin après le début.");
+      return new Slot(from, to);
+    } catch (DateTimeParseException ex) {
+      throw new IllegalArgumentException("Dates invalides (format ISO local attendu).");
+    }
+  }
+
+  private Map<String,Object> withSlot(Map<String,Object> row, Slot slot, UserRole role) {
+    var status = bookingService.slotStatus(String.valueOf(row.get("id")), slot.start(), slot.end(), role);
+    var view = new LinkedHashMap<>(row);
+    view.put("slotStatus", status.name());
+    view.put("slotAvailable", status.requestable());
+    return view;
   }
 
   private static String fold(String s) {
@@ -62,7 +105,9 @@ public class RoomController {
   @GetMapping("/{id}")
   public ResponseEntity<?> getRoom(
       @PathVariable("id") String id,
-      @RequestHeader(value = "Authorization", required = false) String authHeader) {
+      @RequestHeader(value = "Authorization", required = false) String authHeader,
+      @RequestParam(value="start",required=false) String start,
+      @RequestParam(value="end",required=false) String end) {
     JwtTokenService.JwtClaims claims = parseBearer(authHeader);
     if (claims == null) {
       return error(HttpStatus.UNAUTHORIZED, "Connectez-vous pour consulter la fiche d'une salle.");
@@ -77,7 +122,13 @@ public class RoomController {
     if (room == null) {
       return error(HttpStatus.NOT_FOUND, "Salle introuvable.");
     }
-    return ResponseEntity.ok(roomService.viewFor(room, claims.role()));
+    Slot slot;
+    try { slot = parseSlot(start, end); }
+    catch (IllegalArgumentException ex) { return error(HttpStatus.BAD_REQUEST, ex.getMessage()); }
+    if (slot != null && !bookingService.activeAccount(claims.email(), claims.role()))
+      return error(HttpStatus.FORBIDDEN, "Compte non autorisé.");
+    var view = roomService.viewFor(room, claims.role());
+    return ResponseEntity.ok(slot == null ? view : withSlot(view, slot, claims.role()));
   }
 
   private static ResponseEntity<Map<String, String>> error(HttpStatus status, String message) {

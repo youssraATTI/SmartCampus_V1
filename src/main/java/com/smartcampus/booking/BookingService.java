@@ -402,6 +402,26 @@ public class BookingService {
     return overlaps(room,start,end,exclude).stream().anyMatch(r -> !professor || !pendingStudent(r));
   }
 
+  public enum SlotStatus {
+    FREE, PRIORITY, PENDING, RESERVED, COURSE, CLOSED;
+
+    public boolean requestable() { return this == FREE || this == PRIORITY; }
+  }
+
+  /** Availability of a specific interval, without exposing the identity of other requesters. */
+  public SlotStatus slotStatus(String room, LocalDateTime start, LocalDateTime end, UserRole role) {
+    if (!roomService.findById(room).map(r -> r.available()).orElse(false)) return SlotStatus.CLOSED;
+    var conflicts = overlaps(room, start, end, null);
+    if (conflicts.isEmpty()) return SlotStatus.FREE;
+    if (conflicts.stream().anyMatch(r -> "CONFIRMED".equals(r.status()) && timetable.containsKey(r.id())))
+      return SlotStatus.COURSE;
+    if (conflicts.stream().anyMatch(r -> "CONFIRMED".equals(r.status()))) return SlotStatus.RESERVED;
+    // Identical exception to blocksRequest: a professor may compete only with pending student requests.
+    if (role == UserRole.PROFESSEUR && conflicts.stream().allMatch(this::pendingStudent))
+      return SlotStatus.PRIORITY;
+    return SlotStatus.PENDING;
+  }
+
   public List<Map<String,String>> availability(String room) {
     var now=LocalDateTime.now();
     return store.values().stream().filter(r -> active(r) && r.roomId().equalsIgnoreCase(room)

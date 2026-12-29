@@ -10,7 +10,7 @@
 <body class="app-body">
   <div id="root"></div>
   <script src="assets/js/api-config.js?v=12"></script>
-  <script src="assets/js/app-shared.js?v=60"></script>
+  <script src="assets/js/app-shared.js?v=62"></script>
   <script src="assets/js/app-metier.js?v=60"></script>
   <script src="assets/js/api.js?v=60"></script>
   <script>
@@ -26,19 +26,62 @@
         '<div class="field"><label>B\u00e2timent</label><input id="building" placeholder="Ex. A" /></div>' +
         '<div class="field"><label>Capacit\u00e9 min.</label><input id="minCap" type="number" min="0" placeholder="20" /></div>' +
         '<div class="field"><label>\u00c9quipement</label><input id="equip" placeholder="Vid\u00e9oprojecteur" /></div>' +
-        '<div class="field"><label>Disponibilit\u00e9</label>' +
-        '<select id="availableOnly"><option value="true">Disponibles</option><option value="false">Toutes</option></select></div>' +
-        '<button class="btn btn-primary" type="button" id="btnSearch">Rechercher</button></div>' +
+        '<div class="field"><label for="availableOnly">Disponibilité</label>' +
+        '<select id="availableOnly"><option value="true">Disponibles / ouvertes</option><option value="false">Toutes</option></select></div></div>' +
+        '<div class="rooms-toolbar" style="margin-top:12px">' +
+        '<div class="field"><label for="slotDate">Date souhaitée</label><input id="slotDate" type="date" /></div>' +
+        '<div class="field"><label for="slotStart">Heure de début</label><input id="slotStart" type="time" /></div>' +
+        '<div class="field"><label for="slotEnd">Heure de fin</label><input id="slotEnd" type="time" /></div>' +
+        '<div class="btn-group"><button class="btn btn-primary" type="button" id="btnSearch">Rechercher</button>' +
+        '<button class="btn btn-outline" type="button" id="btnResetSlot">Effacer le créneau</button></div></div>' +
+        '<p class="muted">Choisissez une date et vos propres horaires pour vérifier les salles libres sur tout le créneau.</p>' +
         '<div id="alert" hidden></div>' +
         '<p class="muted" id="resultCount"></p>' +
         '<div id="list" class="room-grid"></div></div>';
 
       const preQ = qs.get("q") || "";
       if (preQ) document.getElementById("search").value = preQ;
+      const dateEl = document.getElementById("slotDate");
+      const startEl = document.getElementById("slotStart");
+      const endEl = document.getElementById("slotEnd");
+      dateEl.min = defaultDateTimeLocal(0).slice(0, 10);
+      const previousStart = qs.get("start") || "", previousEnd = qs.get("end") || "";
+      if (previousStart && previousEnd && previousStart.slice(0,10) === previousEnd.slice(0,10)) {
+        dateEl.value = previousStart.slice(0,10);
+        startEl.value = previousStart.slice(11,16);
+        endEl.value = previousEnd.slice(11,16);
+      }
+      let requestVersion = 0;
+      function selectedSlot() {
+        const date = dateEl.value, start = startEl.value, end = endEl.value;
+        if (!date && !start && !end) return null;
+        if (!date || !start || !end) throw new Error("Renseignez la date et les deux horaires.");
+        const from = date + "T" + start, to = date + "T" + end;
+        if (new Date(from) <= new Date() || to <= from)
+          throw new Error("Choisissez un créneau futur avec une heure de fin après le début.");
+        return {start: from, end: to};
+      }
+      function roomLink(page, id, key, slot) {
+        const params = new URLSearchParams({[key]:id});
+        if (slot) { params.set("start",slot.start); params.set("end",slot.end); }
+        return escapeHtml(page + "?" + params.toString());
+      }
 
       async function load() {
+        const version = ++requestVersion;
         const alertEl = document.getElementById("alert");
         const listEl = document.getElementById("list");
+        const countEl = document.getElementById("resultCount");
+        let slot;
+        try { slot = selectedSlot(); }
+        catch (err) {
+          showAlert(alertEl, err.message, "error");
+          listEl.innerHTML = "";
+          countEl.textContent = "";
+          return;
+        }
+        listEl.innerHTML = "";
+        countEl.textContent = "Recherche en cours…";
         const b = document.getElementById("building").value.trim();
         const minCap = document.getElementById("minCap").value.trim();
         const equip = document.getElementById("equip").value.trim();
@@ -47,10 +90,13 @@
         if (b) q += "&building=" + encodeURIComponent(b);
         if (minCap) q += "&minCapacity=" + encodeURIComponent(minCap);
         if (equip) q += "&equipment=" + encodeURIComponent(equip);
+        if (slot) q += "&" + new URLSearchParams(slot).toString();
         const r = await apiGet(q);
+        if (version !== requestVersion) return;
         if (!r.ok) {
           showAlert(alertEl, apiMessage(r), "error");
           listEl.innerHTML = "";
+          countEl.textContent = "";
           return;
         }
         showAlert(alertEl, null);
@@ -61,16 +107,18 @@
             return hay.includes(needle);
           });
         }
-        document.getElementById("resultCount").textContent =
-          rooms.length + " salle(s) correspondant \u00e0 votre recherche.";
+        countEl.textContent = rooms.length + " salle(s) correspondant à votre recherche." +
+          (slot ? " Créneau : " + formatDateTime(slot.start) + " – " + slot.end.slice(11,16) + "." :
+            " Disponibilité horaire non vérifiée.");
         listEl.innerHTML = rooms.length
-          ? rooms.map(renderRoomCard).join("")
-          : emptyState("Aucune salle", "Assouplissez les filtres de recherche.");
+          ? rooms.map(room => renderRoomCard(room, slot)).join("")
+          : emptyState("Aucune salle", "Modifiez les filtres ou choisissez un autre créneau.");
         initIcons(listEl);
       }
 
-      function renderRoomCard(room) {
-        const st = roomStatusLabel(room.available, room.closed);
+      function renderRoomCard(room, slot) {
+        const st = roomSlotStatusLabel(room);
+        const requestable = slot ? room.slotAvailable === true : room.available;
         const equip = (room.equipment || [])
           .map((e) => '<span class="tag tag-ok">' + escapeHtml(e) + "</span>")
           .join("");
@@ -94,15 +142,25 @@
           st.text +
           "</span></div>" +
           '<div class="btn-group">' +
-          '<a class="btn btn-outline btn-sm" href="room.html?id=' +
-          encodeURIComponent(room.id) +
-          '">D\u00e9tails</a>' +
-          (canRequest && room.available ? '<a class="btn btn-primary btn-sm" href="bookings.html?room=' +
-          encodeURIComponent(room.id) + '">Réserver</a>' : '') + '</div></article>'
+          '<a class="btn btn-outline btn-sm" href="' + roomLink("room.html",room.id,"id",slot) +
+          '">Détails</a>' +
+          (canRequest && requestable ? '<a class="btn btn-primary btn-sm" href="' +
+          roomLink("bookings.html",room.id,"room",slot) + '">' +
+          (room.slotStatus === "PRIORITY" ? "Demande prioritaire" : "Réserver") + '</a>' : '') + '</div></article>'
         );
       }
 
       document.getElementById("btnSearch").addEventListener("click", load);
+      document.getElementById("btnResetSlot").addEventListener("click", () => {
+        dateEl.value = startEl.value = endEl.value = "";
+        load();
+      });
+      [dateEl,startEl,endEl].forEach(el => el.addEventListener("change", () => {
+        ++requestVersion;
+        document.getElementById("list").innerHTML = "";
+        document.getElementById("resultCount").textContent = "Cliquez sur Rechercher pour ce créneau.";
+        showAlert(document.getElementById("alert"), null);
+      }));
       ["search", "building", "equip"].forEach((id) => {
         document.getElementById(id).addEventListener("keydown", (e) => {
           if (e.key === "Enter") load();
